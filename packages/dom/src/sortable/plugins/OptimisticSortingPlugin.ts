@@ -17,6 +17,8 @@ export class OptimisticSortingPlugin extends Plugin<DragDropManager> {
   constructor(manager: DragDropManager) {
     super(manager);
 
+    let preview: SortingPreview | undefined;
+
     const getSortableInstances = () => {
       const sortableInstances: SortableInstances = new Map();
 
@@ -46,7 +48,7 @@ export class OptimisticSortingPlugin extends Plugin<DragDropManager> {
         }
 
         const {dragOperation} = manager;
-        const {source, target} = dragOperation;
+        const {source, target, controller} = dragOperation;
 
         if (!isSortable(source) || !isSortable(target)) {
           return;
@@ -71,10 +73,13 @@ export class OptimisticSortingPlugin extends Plugin<DragDropManager> {
 
           // Wait for the renderer to handle the event before attempting to optimistically update
           manager.renderer.rendering.then(() => {
+            if (controller?.signal.aborted) return;
+
             const newInstances = getSortableInstances();
 
             if (hasChanged(sortableIndices, instances, newInstances)) {
-              // At least one index or group was changed so we should abort optimistic updates
+              // The renderer has taken ownership of the order.
+              preview = undefined;
               return;
             }
 
@@ -106,21 +111,29 @@ export class OptimisticSortingPlugin extends Plugin<DragDropManager> {
             const sourceIndex = newState[targetGroup].indexOf(source.sortable);
             const targetIndex = newState[targetGroup].indexOf(target.sortable);
 
+            const currentPreview = preview?.isCurrent(manager)
+              ? preview
+              : new SortingPreview(source.sortable, sourceElement);
+            preview = currentPreview;
+
             manager.collisionObserver.disable();
 
             reorder(sourceElement, sourceIndex, targetElement, targetIndex);
 
             batch(() => {
               for (const [index, sortable] of newState[sourceGroup].entries()) {
-                sortable.index = index;
+                currentPreview.setPosition(sortable, sortable.group, index);
               }
 
               if (!sameGroup) {
                 for (const [index, sortable] of newState[
                   targetGroup
                 ].entries()) {
-                  sortable.group = target.sortable.group;
-                  sortable.index = index;
+                  currentPreview.setPosition(
+                    sortable,
+                    target.sortable.group,
+                    index
+                  );
                 }
               }
             });
@@ -132,68 +145,16 @@ export class OptimisticSortingPlugin extends Plugin<DragDropManager> {
         });
       }),
       manager.monitor.addEventListener('dragend', (event, manager) => {
-        if (!event.canceled) {
-          return;
-        }
+        const pending = preview;
+        preview = undefined;
 
-        const {dragOperation} = manager;
-        const {source} = dragOperation;
-
-        if (!isSortable(source)) {
-          return;
-        }
-
-        if (
-          source.sortable.initialIndex === source.sortable.index &&
-          source.sortable.initialGroup === source.sortable.group
-        ) {
-          return;
-        }
+        if (!pending || (!event.canceled && event.operation.target)) return;
 
         queueMicrotask(() => {
-          const instances = getSortableInstances();
-          const sortableIndices = getSortableIndices(instances);
-          const initialGroupInstances = instances.get(
-            source.sortable.initialGroup
-          );
-
-          if (!initialGroupInstances) return;
-
-          // Wait for the renderer to handle the event before attempting to optimistically update
           manager.renderer.rendering.then(() => {
-            const newInstances = getSortableInstances();
-
-            if (hasChanged(sortableIndices, instances, newInstances)) {
-              // At least one index or group was changed so we should abort optimistic updates
-              return;
+            if (pending.isCurrent(manager)) {
+              pending.restore();
             }
-
-            const currentSortables = sort(initialGroupInstances);
-            const initialSortables = sort(
-              initialGroupInstances,
-              sortByInitialIndex
-            );
-            const sourceElement = source.sortable.element;
-            const initialPosition = initialSortables.indexOf(source.sortable);
-            const target = currentSortables[initialPosition];
-            const targetElement = target?.element;
-
-            if (!target || !targetElement || !sourceElement) {
-              return;
-            }
-
-            reorder(sourceElement, target.index, targetElement, source.index);
-
-            batch(() => {
-              for (const sortableInstances of instances.values()) {
-                const entries = Array.from(sortableInstances).values();
-
-                for (const sortable of entries) {
-                  sortable.index = sortable.initialIndex;
-                  sortable.group = sortable.initialGroup;
-                }
-              }
-            });
           });
         });
       }),
@@ -218,14 +179,72 @@ function reorder(
   targetElement.insertAdjacentElement(position, sourceElement);
 }
 
-function sortByIndex(a: Sortable, b: Sortable) {
-  return a.index - b.index;
+function sort(instances: Set<Sortable>) {
+  return Array.from(instances).sort((a, b) => a.index - b.index);
 }
 
-function sortByInitialIndex(a: Sortable, b: Sortable) {
-  return a.initialIndex - b.initialIndex;
-}
+type Position = {group: Sortable['group']; index: number};
 
-function sort(instances: Set<Sortable>, sortFn = sortByIndex) {
-  return Array.from(instances).sort(sortFn);
+class SortingPreview {
+  private parent: ParentNode | null;
+  private nextSibling: ChildNode | null;
+  private positions = new Map<
+    Sortable,
+    {initial: Position; current: Position}
+  >();
+
+  constructor(
+    private source: Sortable,
+    element: Element
+  ) {
+    this.parent = element.parentNode;
+    this.nextSibling = element.nextSibling;
+  }
+
+  setPosition(sortable: Sortable, group: Sortable['group'], index: number) {
+    if (sortable.group === group && sortable.index === index) return;
+
+    const initial = this.positions.get(sortable)?.initial ?? {
+      group: sortable.group,
+      index: sortable.index,
+    };
+    this.positions.set(sortable, {initial, current: {group, index}});
+    sortable.group = group;
+    sortable.index = index;
+  }
+
+  isCurrent(manager: DragDropManager) {
+    if (
+      manager.registry.draggables.get(this.source.id) !== this.source.draggable
+    ) {
+      return false;
+    }
+
+    for (const [sortable, {current}] of this.positions) {
+      if (
+        sortable.group !== current.group ||
+        sortable.index !== current.index
+      ) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  restore() {
+    const element = this.source.element;
+    if (!element || !this.parent) return;
+
+    this.parent.insertBefore(
+      element,
+      this.nextSibling?.parentNode === this.parent ? this.nextSibling : null
+    );
+
+    batch(() => {
+      for (const [sortable, {initial}] of this.positions) {
+        sortable.group = initial.group;
+        sortable.index = initial.index;
+      }
+    });
+  }
 }
