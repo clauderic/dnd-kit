@@ -1,5 +1,4 @@
-import {Plugin} from '@dnd-kit/abstract';
-import type {UniqueIdentifier} from '@dnd-kit/abstract';
+import {Plugin, type UniqueIdentifier} from '@dnd-kit/abstract';
 import type {DragDropManager, Droppable} from '@dnd-kit/dom';
 import {move} from '@dnd-kit/helpers';
 import {batch} from '@dnd-kit/state';
@@ -41,7 +40,9 @@ export class OptimisticSortingPlugin extends Plugin<DragDropManager> {
       return sortableInstances;
     };
 
-    let crossListHover: {id: UniqueIdentifier; below: boolean} | undefined;
+    let crossListHover:
+      | {targetId: UniqueIdentifier; below: boolean}
+      | undefined;
 
     const unsubscribe = [
       manager.monitor.addEventListener('dragstart', () => {
@@ -49,75 +50,73 @@ export class OptimisticSortingPlugin extends Plugin<DragDropManager> {
       }),
       manager.monitor.addEventListener('collision', (event, manager) => {
         const hover = crossListHover;
-        const {dragOperation} = manager;
+        const {collisionObserver, dragOperation} = manager;
         const {target} = dragOperation;
 
         if (
           this.disabled ||
           !hover ||
-          target?.id !== hover.id ||
-          event.collisions[0]?.id !== hover.id
+          target?.id !== hover.targetId ||
+          event.collisions[0]?.id !== hover.targetId
         ) {
           return;
         }
 
-        const below = isBelowTarget(dragOperation, target);
-
-        if (below === undefined || below === hover.below) {
-          return;
-        }
-
-        // Let other collision handlers prevent the update before notifying consumers.
+        // Wait for the collision listeners before dispatching dragover.
         queueMicrotask(() => {
-          const {source, target: latestTarget, controller} = dragOperation;
-
           if (
             this.disabled ||
             event.defaultPrevented ||
             crossListHover !== hover ||
-            !dragOperation.status.dragging ||
-            controller?.signal.aborted !== false ||
+            dragOperation.target !== target ||
+            collisionObserver.collisions !== event.collisions
+          ) {
+            return;
+          }
+
+          const {source, status, controller} = dragOperation;
+
+          if (
+            !status.dragging ||
+            !controller ||
+            controller.signal.aborted ||
             !isSortable(source) ||
             !isSortable(target) ||
-            latestTarget !== target ||
-            manager.collisionObserver.collisions !== event.collisions ||
             source.group !== target.sortable.group
           ) {
             return;
           }
 
-          const latestBelow = isBelowTarget(dragOperation, target);
+          const below = isBelowTarget(dragOperation, target);
 
-          if (latestBelow === undefined || latestBelow === hover.below) {
+          if (below === undefined || below === hover.below) {
             return;
           }
 
-          hover.below = latestBelow;
+          hover.below = below;
 
           const sourceIsBelow = source.index > target.sortable.index;
 
-          if (latestBelow === sourceIsBelow) {
+          if (below === sourceIsBelow) {
             return;
           }
 
           const group = getSortableInstances().get(source.group);
 
-          if (!group?.has(source.sortable)) {
-            return;
-          }
+          if (!group) return;
 
           const ordered = sort(group);
           const sourcePosition = ordered.indexOf(source.sortable);
           const targetPosition = ordered.indexOf(target.sortable);
 
           if (
+            sourcePosition === -1 ||
             targetPosition === -1 ||
             Math.abs(sourcePosition - targetPosition) !== 1
           ) {
             return;
           }
 
-          // The hovered item is unchanged, but the insertion side has changed.
           let defaultPrevented = false;
           manager.monitor.dispatch('dragover', {
             operation: dragOperation.snapshot(),
@@ -148,17 +147,18 @@ export class OptimisticSortingPlugin extends Plugin<DragDropManager> {
           return;
         }
 
-        const instances = getSortableInstances();
-        const sortableIndices = getSortableIndices(instances);
         const sameGroup = source.sortable.group === target.sortable.group;
+
         if (!sameGroup && isPointerEvent(dragOperation.activatorEvent)) {
           const below = isBelowTarget(dragOperation, target);
           crossListHover =
-            below === undefined ? undefined : {id: target.id, below};
-        } else if (crossListHover?.id !== target.id) {
+            below === undefined ? undefined : {targetId: target.id, below};
+        } else if (crossListHover?.targetId !== target.id) {
           crossListHover = undefined;
         }
 
+        const instances = getSortableInstances();
+        const sortableIndices = getSortableIndices(instances);
         const sourceInstances = instances.get(source.sortable.group);
         const targetInstances = sameGroup
           ? sourceInstances
@@ -302,6 +302,8 @@ export class OptimisticSortingPlugin extends Plugin<DragDropManager> {
     ];
 
     this.destroy = () => {
+      crossListHover = undefined;
+
       for (const unsubscribeListener of unsubscribe) {
         unsubscribeListener();
       }

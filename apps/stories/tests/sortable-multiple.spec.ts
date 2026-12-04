@@ -1,8 +1,10 @@
+import type {Page} from '@playwright/test';
+
 import {test, expect} from '../../stories-shared/tests/fixtures.ts';
 
 test.describe('Sortable multiple lists', () => {
-  const columnItems = (dnd: any, id: string) =>
-    dnd.page.locator(`#storybook-root ul#${id}`).locator('.Item, .item');
+  const columnItems = (page: Page, id: string) =>
+    page.locator(`#storybook-root ul#${id}`).locator('.Item, .item');
 
   test.beforeEach(async ({dnd}) => {
     await dnd.goto('react-sortable-multiple-lists--example');
@@ -10,7 +12,7 @@ test.describe('Sortable multiple lists', () => {
   });
 
   test('reorder items within a list with pointer', async ({dnd}) => {
-    const columnA = columnItems(dnd, 'A');
+    const columnA = columnItems(dnd.page, 'A');
     const first = columnA.nth(0);
     const third = columnA.nth(2);
 
@@ -24,8 +26,8 @@ test.describe('Sortable multiple lists', () => {
   });
 
   test('move item from column A to column B with pointer', async ({dnd}) => {
-    const columnA = columnItems(dnd, 'A');
-    const columnB = columnItems(dnd, 'B');
+    const columnA = columnItems(dnd.page, 'A');
+    const columnB = columnItems(dnd.page, 'B');
 
     const countA = await columnA.count();
     const countB = await columnB.count();
@@ -42,11 +44,11 @@ test.describe('Sortable multiple lists', () => {
     expect(newCountB).toBe(countB + 1);
   });
 
-  test('update the insertion position when crossing a card midpoint after moving to another list', async ({
+  test('reorder across the midpoint of a card in another list', async ({
     dnd,
   }) => {
-    const columnB = columnItems(dnd, 'B');
-    const source = columnItems(dnd, 'A').filter({hasText: /^A1$/});
+    const columnB = columnItems(dnd.page, 'B');
+    const source = columnItems(dnd.page, 'A').filter({hasText: /^A1$/});
     const target = columnB.filter({hasText: /^B1$/});
 
     await source.evaluate((item) => {
@@ -77,10 +79,11 @@ test.describe('Sortable multiple lists', () => {
     await expect(dnd.dragging).toHaveCount(1);
     await mouse.move(sourceX + 12, below, {steps: 5});
     await mouse.move(targetX, below, {steps: 8});
-    await expect(columnB.first()).toHaveText('B1');
-    await expect(columnB.filter({hasText: /^A1$/}).first()).toBeAttached();
+    await expect(columnB.nth(0)).toHaveText('B1');
+    await expect(columnB.nth(1)).toHaveText('A1');
 
     await mouse.move(targetX, above, {steps: 10});
+    await expect(columnB.nth(0)).toHaveText('A1');
     await mouse.up();
     await dnd.waitForDrop();
 
@@ -98,7 +101,7 @@ test.describe('Sortable multiple lists', () => {
   test('move item from column A to empty column D with pointer', async ({
     dnd,
   }) => {
-    const columnA = columnItems(dnd, 'A');
+    const columnA = columnItems(dnd.page, 'A');
     const columnD = dnd.page.locator('#storybook-root ul#D');
 
     const countA = await columnA.count();
@@ -121,14 +124,14 @@ test.describe('Sortable multiple lists', () => {
     await dnd.waitForDrop();
 
     const newCountA = await columnA.count();
-    const countD = await columnItems(dnd, 'D').count();
+    const countD = await columnItems(dnd.page, 'D').count();
 
     expect(newCountA).toBe(countA - 1);
     expect(countD).toBe(1);
   });
 
   test('cancel drag restores original order', async ({dnd}) => {
-    const columnA = columnItems(dnd, 'A');
+    const columnA = columnItems(dnd.page, 'A');
     const originalTexts = await columnA.allTextContents();
 
     const firstHandle = dnd.handles.nth(0);
