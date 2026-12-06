@@ -8,7 +8,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import {unstable_batchedUpdates} from 'react-dom';
+import {flushSync, unstable_batchedUpdates} from 'react-dom';
 import {
   add,
   getEventCoordinates,
@@ -62,8 +62,9 @@ import {
   rectIntersection,
 } from '../../utilities';
 import {applyModifiers, Modifiers} from '../../modifiers';
-import type {Active, Over} from '../../store/types';
+import type {Active, DroppableContainers, Over} from '../../store/types';
 import type {
+  Coordinates,
   DragStartEvent,
   DragCancelEvent,
   DragEndEvent,
@@ -324,6 +325,7 @@ export const DndContext = memo(function DndContext({
   );
 
   const activeSensorRef = useRef<SensorInstance | null>(null);
+  const latestCoordinatesRef = useRef<Coordinates | null>(null);
   const instantiateSensor = useCallback(
     (
       event: React.SyntheticEvent,
@@ -398,6 +400,8 @@ export const DndContext = memo(function DndContext({
             active: {id, data: draggableNode.data, rect: activeRects},
           };
 
+          latestCoordinatesRef.current = null;
+
           unstable_batchedUpdates(() => {
             onDragStart?.(event);
             setStatus(Status.Initializing);
@@ -412,6 +416,8 @@ export const DndContext = memo(function DndContext({
           });
         },
         onMove(coordinates) {
+          latestCoordinatesRef.current = coordinates;
+
           dispatch({
             type: Action.DragMove,
             coordinates,
@@ -425,8 +431,34 @@ export const DndContext = memo(function DndContext({
 
       function createHandler(type: Action.DragEnd | Action.DragCancel) {
         return async function handler() {
-          const {active, collisions, over, scrollAdjustedTranslate} =
-            sensorContext.current;
+          const latestCoordinates = latestCoordinatesRef.current;
+
+          if (type === Action.DragEnd && latestCoordinates) {
+            // The latest move may not have been rendered yet, for instance
+            // when the pointer is released right after it is moved.
+            // Render it synchronously so that the drop is resolved against
+            // the final position of the active draggable.
+            flushSync(() => {
+              dispatch({
+                type: Action.DragMove,
+                coordinates: latestCoordinates,
+              });
+            });
+          }
+
+          const {
+            active,
+            collisions,
+            droppableContainers,
+            scrollAdjustedTranslate,
+          } = sensorContext.current;
+          const over =
+            type === Action.DragEnd
+              ? getOver(
+                  droppableContainers,
+                  getFirstCollision(collisions, 'id')
+                )
+              : sensorContext.current.over;
           let event: DragEndEvent | null = null;
 
           if (active && scrollAdjustedTranslate) {
@@ -581,16 +613,7 @@ export const DndContext = memo(function DndContext({
       }
 
       const {onDragOver} = latestProps.current;
-      const overContainer = droppableContainers.get(overId);
-      const over =
-        overContainer && overContainer.rect.current
-          ? {
-              id: overContainer.id,
-              rect: overContainer.rect.current,
-              data: overContainer.data,
-              disabled: overContainer.disabled,
-            }
-          : null;
+      const over = getOver(droppableContainers, overId);
       const event: DragOverEvent = {
         active,
         activatorEvent,
@@ -766,3 +789,19 @@ export const DndContext = memo(function DndContext({
     return {enabled};
   }
 });
+
+function getOver(
+  droppableContainers: DroppableContainers,
+  id: UniqueIdentifier | null
+): Over | null {
+  const container = droppableContainers.get(id);
+
+  return container && container.rect.current
+    ? {
+        id: container.id,
+        rect: container.rect.current,
+        data: container.data,
+        disabled: container.disabled,
+      }
+    : null;
+}
