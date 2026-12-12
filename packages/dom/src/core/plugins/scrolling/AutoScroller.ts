@@ -1,11 +1,11 @@
 import {configurator, Plugin} from '@dnd-kit/abstract';
+import {scheduler} from '@dnd-kit/dom/utilities';
 import {effect} from '@dnd-kit/state';
 import type {CleanupFunction} from '@dnd-kit/state';
 import type {Axis} from '@dnd-kit/geometry';
 
 import type {DragDropManager} from '../../manager/index.ts';
 import {Scroller} from './Scroller.ts';
-import {scheduler} from '../../../utilities/scheduling/scheduler.ts';
 
 export interface AutoScrollerOptions {
   /**
@@ -58,15 +58,18 @@ export class AutoScroller extends Plugin<DragDropManager, AutoScrollerOptions> {
 
         if (canScroll) {
           scroller.autoScrolling = true;
+          // Clearing the interval doesn't cancel an already queued frame.
+          let active = true;
+          const scroll = () => {
+            if (active) scroller.scroll(undefined, scrollOptions);
+          };
           const interval = setInterval(
-            () =>
-              scheduler.schedule(() =>
-                scroller.scroll(undefined, scrollOptions)
-              ),
+            () => scheduler.schedule(scroll),
             AUTOSCROLL_INTERVAL
           );
 
           return () => {
+            active = false;
             clearInterval(interval);
           };
         } else {

@@ -13,11 +13,12 @@ export class ActivationController<E extends Event> extends AbortController {
   }
 
   onEvent(event: E) {
-    if (this.activated) return;
+    if (this.activated || this.signal.aborted) return;
 
     if (this.constraints?.length) {
       for (const constraint of this.constraints) {
         constraint.onEvent(event);
+        if (this.signal.aborted) break;
       }
     } else {
       this.activate(event);
@@ -25,7 +26,7 @@ export class ActivationController<E extends Event> extends AbortController {
   }
 
   activate(event: E) {
-    if (this.activated) return;
+    if (this.activated || this.signal.aborted) return;
     this.activated = true;
     this.onActivate(event);
   }
@@ -48,7 +49,13 @@ export abstract class ActivationConstraint<
   set controller(controller: ActivationController<E>) {
     this.#controller = controller;
 
-    controller.signal.addEventListener('abort', () => this.abort());
+    controller.signal.addEventListener(
+      'abort',
+      () => {
+        if (this.#controller === controller) this.abort();
+      },
+      {once: true}
+    );
   }
 
   constructor(protected options: O) {}

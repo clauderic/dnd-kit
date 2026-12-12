@@ -128,7 +128,7 @@ export class CollisionObserver<
     }
 
     const collisions: Collision[] = [];
-    const potentialTargets = [];
+    let hasTargets = false;
 
     for (const entry of entries ?? registry.droppables.value) {
       if (entry.disabled) {
@@ -145,7 +145,7 @@ export class CollisionObserver<
         continue;
       }
 
-      potentialTargets.push(entry);
+      hasTargets = true;
 
       // Force collisions to be recomputed when the shape changes
       void entry.shape;
@@ -166,7 +166,7 @@ export class CollisionObserver<
       }
     }
 
-    if (potentialTargets.length === 0) {
+    if (!hasTargets) {
       return DEFAULT_VALUE;
     }
 

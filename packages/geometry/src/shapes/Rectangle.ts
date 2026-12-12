@@ -1,5 +1,5 @@
 import {Point} from '../point';
-import {Alignment, BoundingRectangle} from '../types';
+import type {Align, Alignment, BoundingRectangle} from '../types';
 
 import type {Shape} from './Shape';
 
@@ -38,15 +38,14 @@ export class Rectangle implements Shape {
   }
 
   public get center(): Point {
-    const {left, top, right, bottom} = this;
-
-    return new Point((left + right) / 2, (top + bottom) / 2);
+    return new Point(
+      (this.left + this.right) / 2,
+      (this.top + this.bottom) / 2
+    );
   }
 
   public get area(): number {
-    const {width, height} = this;
-
-    return width * height;
+    return this.width * this.height;
   }
 
   public equals(shape: Shape): boolean {
@@ -54,21 +53,20 @@ export class Rectangle implements Shape {
       return false;
     }
 
-    const {left, top, width, height} = this;
-
     return (
-      left === shape.left &&
-      top === shape.top &&
-      width === shape.width &&
-      height === shape.height
+      this.left === shape.left &&
+      this.top === shape.top &&
+      this.width === shape.width &&
+      this.height === shape.height
     );
   }
 
   public containsPoint(point: Point): boolean {
-    const {top, left, bottom, right} = this;
-
     return (
-      top <= point.y && point.y <= bottom && left <= point.x && point.x <= right
+      this.top <= point.y &&
+      point.y <= this.bottom &&
+      this.left <= point.x &&
+      point.x <= this.right
     );
   }
 
@@ -83,28 +81,19 @@ export class Rectangle implements Shape {
   public intersectionRatio(shape: Shape): number {
     const {area} = this;
     const intersectionArea = this.intersectionArea(shape);
-    const intersectionRatio =
-      intersectionArea / (shape.area + area - intersectionArea);
-
-    return intersectionRatio;
+    return intersectionArea / (shape.area + area - intersectionArea);
   }
 
   public get bottom(): number {
-    const {top, height} = this;
-
-    return top + height;
+    return this.top + this.height;
   }
 
   public get right(): number {
-    const {left, width} = this;
-
-    return left + width;
+    return this.left + this.width;
   }
 
   public get aspectRatio(): number {
-    const {width, height} = this;
-
-    return width / height;
+    return this.width / this.height;
   }
 
   public get corners() {
@@ -125,19 +114,10 @@ export class Rectangle implements Shape {
     b: BoundingRectangle,
     alignment: Alignment = {x: 'center', y: 'center'}
   ): Point {
-    const getCoordinate = (rect: BoundingRectangle, axis: 'x' | 'y') => {
-      const align = alignment[axis];
-      const start = axis === 'x' ? rect.left : rect.top;
-      const size = axis === 'x' ? rect.width : rect.height;
-
-      if (align == 'start') return start;
-      if (align == 'end') return start + size;
-      return start + size / 2;
-    };
-
-    return Point.delta(
-      {x: getCoordinate(a, 'x'), y: getCoordinate(a, 'y')},
-      {x: getCoordinate(b, 'x'), y: getCoordinate(b, 'y')}
+    const {x, y} = alignment;
+    return new Point(
+      coordinate(a.left, a.width, x) - coordinate(b.left, b.width, x),
+      coordinate(a.top, a.height, y) - coordinate(b.top, b.height, y)
     );
   }
 
@@ -146,24 +126,20 @@ export class Rectangle implements Shape {
   }
 }
 
+function coordinate(start: number, size: number, align: Align): number {
+  if (align === 'start') return start;
+  return start + (align === 'end' ? size : size / 2);
+}
+
 function rectangleRectangleIntersection(
   a: BoundingRectangle,
   b: BoundingRectangle
 ): number {
-  const top = Math.max(b.top, a.top);
   const left = Math.max(b.left, a.left);
   const right = Math.min(b.left + b.width, a.left + a.width);
+  if (!(left < right)) return 0;
+
+  const top = Math.max(b.top, a.top);
   const bottom = Math.min(b.top + b.height, a.top + a.height);
-  const width = right - left;
-  const height = bottom - top;
-
-  // Rectangles overlap
-  if (left < right && top < bottom) {
-    const intersectionArea = width * height;
-
-    return intersectionArea;
-  }
-
-  // Rectangles do not overlap, or overlap has an area of zero (edge/corner overlap)
-  return 0;
+  return top < bottom ? (right - left) * (bottom - top) : 0;
 }

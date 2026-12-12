@@ -130,6 +130,93 @@ describe('Action completion', () => {
     expect(manager.dragOperation.targetIdentifier).toBe('C');
   });
 
+  it('publishes and applies collisions throughout overlapping absolute move handlers', async () => {
+    const {manager, ends} = await setup();
+    const work = Array.from({length: 6}, deferred);
+    const published: (string | number | undefined)[] = [];
+    let moves = 0;
+    manager.monitor.addEventListener('dragmove', () => work[moves++].promise);
+    manager.monitor.addEventListener('collision', ({collisions}) => {
+      published.push(collisions[0]?.id);
+    });
+
+    for (let index = 0; index < work.length; index++) {
+      const target = index % 2 ? 'C' : 'B';
+      manager.actions.move({to: {x: index % 2 ? 450 : 250, y: 50}});
+      await flush();
+      expect(manager.collisionObserver.collisions[0]?.id).toBe(target);
+      expect(published.at(-1)).toBe(target);
+      expect(manager.dragOperation.targetIdentifier).toBe(target);
+
+      // At least one listener remains pending continuously, as when input
+      // arrives more often than an asynchronous listener finishes.
+      if (index > 0) {
+        work[index - 1].resolve();
+        await flush();
+      }
+    }
+
+    manager.actions.stop();
+    await flush();
+    expect(ends).toHaveLength(0);
+    work.at(-1)!.resolve();
+    await flush();
+    expect(ends).toHaveLength(1);
+    expect(ends[0].operation.target?.id).toBe('C');
+  });
+
+  it('drains every accepted absolute move before drop without blocking newer targets', async () => {
+    const {manager, ends} = await setup();
+    const first = deferred();
+    const second = deferred();
+    let moves = 0;
+    manager.monitor.addEventListener('dragmove', () =>
+      moves++ ? second.promise : first.promise
+    );
+
+    manager.actions.move({to: {x: 250, y: 50}});
+    await flush();
+    expect(manager.dragOperation.targetIdentifier).toBe('B');
+    manager.actions.move({to: {x: 450, y: 50}});
+    await flush();
+    expect(manager.dragOperation.targetIdentifier).toBe('C');
+    manager.actions.stop();
+    manager.actions.move({to: {x: 50, y: 50}});
+    second.resolve();
+    await flush();
+    expect(ends).toHaveLength(0);
+    expect(moves).toBe(2);
+    expect(manager.dragOperation.position.current).toEqual({x: 450, y: 50});
+
+    first.resolve();
+    await flush();
+    expect(ends).toHaveLength(1);
+    expect(ends[0].operation.target?.id).toBe('C');
+    expect(ends[0].operation.position.current).toEqual({x: 450, y: 50});
+  });
+
+  it('cancels a normal drop without draining overlapping absolute move handlers', async () => {
+    const {manager, ends} = await setup();
+    const work = [deferred(), deferred()];
+    let moves = 0;
+    manager.monitor.addEventListener('dragmove', () => work[moves++].promise);
+    manager.actions.move({to: {x: 250, y: 50}});
+    await flush();
+    manager.actions.move({to: {x: 450, y: 50}});
+    await flush();
+    manager.actions.stop();
+    expect(ends).toHaveLength(0);
+
+    manager.actions.stop({canceled: true});
+    expect(ends).toHaveLength(1);
+    expect(ends[0].canceled).toBe(true);
+    expect(ends[0].operation.target?.id).toBe('C');
+    work.forEach((entry) => entry.resolve());
+    await flush();
+    expect(ends).toHaveLength(1);
+    expect(manager.dragOperation.status.idle).toBe(true);
+  });
+
   it('preserves synchronous move errors without abandoning earlier returned work', async () => {
     const {manager, ends} = await setup();
     const work = deferred();
@@ -251,13 +338,16 @@ describe('Action completion', () => {
     const current = deferred();
     manager.monitor.addEventListener('dragmove', () => current.promise);
     manager.actions.move({to: {x: 250, y: 50}});
+    manager.actions.stop();
     old.resolve();
     await flush();
     expect(manager.dragOperation.position.current).toEqual({x: 250, y: 50});
-    expect(manager.dragOperation.targetIdentifier).toBe('A');
+    expect(manager.dragOperation.targetIdentifier).toBe('B');
+    expect(ends).toHaveLength(1);
     current.resolve();
     await flush();
-    expect(manager.dragOperation.targetIdentifier).toBe('B');
+    expect(ends).toHaveLength(2);
+    expect(ends[1].operation.target?.id).toBe('B');
   });
 
   for (const synchronous of [false, true]) {
@@ -322,6 +412,40 @@ describe('Action completion', () => {
     render.resolve();
     await action;
     expect(finished).toBe(true);
+  });
+
+  it('reads rendering once for a successful target action without returned work', async () => {
+    const {manager} = await setup();
+    manager.collisionObserver.disable();
+    let renders = 0;
+    manager.renderer = {
+      get rendering() {
+        renders++;
+        return Promise.resolve();
+      },
+    };
+    await manager.actions.setDropTarget('B');
+    expect(renders).toBe(1);
+  });
+
+  it('reads rendering again after returned target work finishes', async () => {
+    const {manager} = await setup();
+    manager.collisionObserver.disable();
+    const work = deferred();
+    let renders = 0;
+    manager.renderer = {
+      get rendering() {
+        renders++;
+        return Promise.resolve();
+      },
+    };
+    manager.monitor.addEventListener('dragover', () => work.promise);
+    const action = manager.actions.setDropTarget('B');
+    await flush();
+    expect(renders).toBe(1);
+    work.resolve();
+    await action;
+    expect(renders).toBe(2);
   });
 
   it('preserves public disabling after handler completion', async () => {

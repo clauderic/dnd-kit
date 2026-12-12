@@ -27,7 +27,7 @@ export class CollisionNotifier extends CorePlugin {
           !dragOperation.status.dragging ||
           dragOperation.controller?.signal.aborted ||
           collisionObserver.disabled ||
-          actionState(manager).pending.value ||
+          actionState(manager).pendingUpdates.value ||
           Entity.pendingIdChanges
         )
           return;
@@ -109,7 +109,7 @@ export class CollisionNotifier extends CorePlugin {
       void manager.collisionObserver.collisions;
       void manager.collisionObserver.disabled;
       void manager.dragOperation.status.dragging;
-      void actionState(manager).pending.value;
+      void actionState(manager).pendingUpdates.value;
       schedule();
     });
 

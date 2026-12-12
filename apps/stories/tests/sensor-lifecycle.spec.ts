@@ -1,0 +1,269 @@
+import {expect, test} from '@playwright/test';
+import {fileURLToPath} from 'node:url';
+import {build} from 'vite';
+import type {DragDropManager} from '../../../packages/dom/src/core/index.ts';
+
+declare global {
+  interface Window {
+    sensorFixture: typeof import('../../../packages/dom/src/core/index.ts');
+    sensorManager: DragDropManager;
+    sendPointer(type: string, x: number, foreign?: boolean): boolean;
+  }
+}
+
+let fixture: string;
+test.beforeAll(async () => {
+  const source = (path: string) =>
+    fileURLToPath(
+      new URL(`../../../packages/${path}/index.ts`, import.meta.url)
+    );
+  const result = await build({
+    configFile: false,
+    logLevel: 'silent',
+    resolve: {
+      alias: {
+        '@dnd-kit/abstract': source('abstract/src/core'),
+        '@dnd-kit/dom/utilities': source('dom/src/utilities'),
+      },
+    },
+    build: {
+      write: false,
+      lib: {
+        entry: source('dom/src/core'),
+        name: 'sensorFixture',
+        formats: ['iife'],
+      },
+    },
+  });
+  const bundle = Array.isArray(result) ? result[0] : result;
+  if (!('output' in bundle)) throw new Error('Expected a fixture bundle');
+  const chunk = bundle.output.find((output) => output.type === 'chunk');
+  if (!chunk) throw new Error('Missing fixture bundle');
+  fixture = chunk.code;
+});
+
+test.beforeEach(async ({page}) => {
+  await page.setContent(
+    '<!doctype html><div tabindex="0" style="width:100px;height:100px"></div>'
+  );
+  await page.addScriptTag({content: fixture});
+  await page.evaluate(() => {
+    const {DragDropManager, Draggable} = window.sensorFixture;
+    const manager = new DragDropManager({plugins: []});
+    const element = document.querySelector('div')!;
+    const source = new Draggable(
+      {id: 'card', element, handle: element},
+      manager
+    );
+    source.register();
+    window.sensorManager = manager;
+    window.sendPointer = (type, clientX, foreign = false) => {
+      const {pointerId, pointerType} = manager.dragOperation
+        .activatorEvent as PointerEvent;
+      return document.body.dispatchEvent(
+        new PointerEvent(type, {
+          pointerId: foreign ? pointerId + 1 : pointerId,
+          pointerType,
+          clientX,
+          clientY: 20,
+          buttons: type === 'pointermove' ? 1 : 0,
+          bubbles: true,
+          cancelable: true,
+          isPrimary: !foreign,
+        })
+      );
+    };
+  });
+});
+
+test.afterEach(async ({page}) => {
+  await page.evaluate(() => window.sensorManager?.destroy());
+});
+
+for (const timing of ['before', 'after'] as const) {
+  test(`pointerup ${timing} the frame delivers the last queued move once`, async ({
+    page,
+  }) => {
+    await page.mouse.move(20, 20);
+    await page.mouse.down();
+    const result = await page.evaluate(async (timing) => {
+      const {sensorManager: manager, sendPointer} = window;
+      const moves: number[] = [];
+      const ends: {x: number; canceled: boolean}[] = [];
+      manager.monitor.addEventListener('dragmove', ({to}) => moves.push(to!.x));
+      manager.monitor.addEventListener('dragend', ({operation, canceled}) =>
+        ends.push({x: operation.position.current.x, canceled})
+      );
+      // Keep the two moves and early release in the same browser turn.
+      sendPointer('pointermove', 40);
+      sendPointer('pointermove', 70);
+      sendPointer('pointermove', 90, true);
+      const foreignIgnored = sendPointer('pointerup', 90, true);
+      if (timing === 'after') await new Promise(requestAnimationFrame);
+      sendPointer('pointerup', 70);
+      await new Promise(requestAnimationFrame);
+      return {
+        moves,
+        ends,
+        foreignIgnored,
+        idle: manager.dragOperation.status.idle,
+      };
+    }, timing);
+    await page.mouse.up();
+    expect(result).toEqual({
+      moves: [70],
+      ends: [{x: 70, canceled: false}],
+      foreignIgnored: true,
+      idle: true,
+    });
+  });
+}
+
+test('pointercancel discards a move still waiting for the next frame', async ({
+  page,
+}) => {
+  await page.mouse.move(20, 20);
+  await page.mouse.down();
+  const result = await page.evaluate(async () => {
+    const {sensorManager: manager, sendPointer} = window;
+    const events: string[] = [];
+    manager.monitor.addEventListener('dragmove', () => events.push('move'));
+    manager.monitor.addEventListener('dragend', ({canceled}) =>
+      events.push(canceled ? 'cancel' : 'drop')
+    );
+    sendPointer('pointermove', 70);
+    sendPointer('pointercancel', 70, true);
+    const stillDragging = !manager.dragOperation.controller!.signal.aborted;
+    sendPointer('pointercancel', 70);
+    await new Promise(requestAnimationFrame);
+    return {events, stillDragging, idle: manager.dragOperation.status.idle};
+  });
+  await page.mouse.up();
+  expect(result).toEqual({events: ['cancel'], stillDragging: true, idle: true});
+});
+
+test('pointerup completes even if the final move listener throws', async ({
+  page,
+}) => {
+  await page.mouse.move(20, 20);
+  await page.mouse.down();
+  const result = await page.evaluate(async () => {
+    const {sensorManager: manager, sendPointer} = window;
+    let error: string | undefined;
+    window.addEventListener(
+      'error',
+      (event) => {
+        error = event.error.message;
+        event.preventDefault();
+      },
+      {once: true}
+    );
+    manager.monitor.addEventListener('dragmove', () => {
+      throw new Error('move failed');
+    });
+    sendPointer('pointermove', 70);
+    sendPointer('pointerup', 70);
+    await new Promise(requestAnimationFrame);
+    return {error, idle: manager.dragOperation.status.idle};
+  });
+  await page.mouse.up();
+  expect(result).toEqual({error: 'move failed', idle: true});
+});
+
+for (const scenario of [
+  'prevented pointer',
+  'aborted pointer',
+  'aborted keyboard',
+] as const) {
+  test(`${scenario} activation cannot stop the next drag`, async ({page}) => {
+    const prevented = scenario === 'prevented pointer';
+    if (prevented) {
+      await page.evaluate(() => {
+        const unsubscribe = window.sensorManager.monitor.addEventListener(
+          'beforedragstart',
+          (event) => {
+            unsubscribe();
+            event.preventDefault();
+          }
+        );
+      });
+    }
+    if (scenario === 'aborted keyboard') {
+      await page.locator('div').press('Space');
+    } else {
+      await page.mouse.move(20, 20);
+      await page.mouse.down();
+    }
+    const status = await page.evaluate(async () => {
+      const operation = window.sensorManager.dragOperation;
+      const started = operation.status.dragging;
+      operation.controller?.abort();
+      await new Promise(requestAnimationFrame);
+      return {started, idle: operation.status.idle};
+    });
+    expect(status).toEqual({started: !prevented, idle: true});
+    await page.evaluate(() => {
+      window.sensorManager.actions.start({
+        source: 'card',
+        coordinates: {x: 30, y: 30},
+      });
+    });
+    if (scenario === 'aborted keyboard') await page.keyboard.press('Escape');
+    else await page.mouse.up();
+    expect(
+      await page.evaluate(
+        () => window.sensorManager.dragOperation.status.dragging
+      )
+    ).toBe(true);
+  });
+}
+
+for (const phase of ['beforedragstart', 'dragstart', 'pending'] as const) {
+  test(`aborting a pointer activation during ${phase} cancels only its own drag`, async ({
+    page,
+  }) => {
+    await page.evaluate((phase) => {
+      const {Draggable, PointerSensor, PointerActivationConstraints} =
+        window.sensorFixture;
+      const manager = window.sensorManager;
+      class AbortablePointer extends PointerSensor {
+        abortActivation() {
+          this.controller!.abort();
+        }
+      }
+      const element = document.createElement('button');
+      element.textContent = 'Drag';
+      document.body.append(element);
+      const source = new Draggable(
+        {id: 'custom', element, handle: element, sensors: [AbortablePointer]},
+        manager
+      );
+      source.register();
+      const sensor = manager.registry.sensors.get(AbortablePointer)!;
+      if (phase === 'pending') {
+        sensor.options = {
+          activationConstraints: [
+            new PointerActivationConstraints.Distance({value: 100}),
+          ],
+        };
+      }
+      manager.monitor.addEventListener(
+        phase === 'pending' ? 'dragstart' : phase,
+        () => sensor.abortActivation()
+      );
+    }, phase);
+
+    await page.locator('button').hover();
+    await page.mouse.down();
+    const result = await page.evaluate(async (pending) => {
+      const {sensorManager: manager} = window;
+      if (pending) {
+        manager.actions.start({source: 'card', coordinates: {x: 0, y: 0}});
+      }
+      await new Promise(requestAnimationFrame);
+      return manager.dragOperation.status.current;
+    }, phase === 'pending');
+    await page.mouse.up();
+    expect(result).toBe(phase === 'pending' ? 'dragging' : 'idle');
+  });
+}

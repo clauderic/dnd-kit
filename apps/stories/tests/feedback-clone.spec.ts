@@ -28,6 +28,191 @@ test.beforeAll(async () => {
   fixture = chunk.code;
 });
 
+for (const scenario of [
+  'immediate drop',
+  'pending animation',
+  'throwing animation',
+  'rejected animation',
+  'canceled web animation',
+  'rejected render',
+] as const) {
+  test(`feedback releases the source (${scenario})`, async ({page}) => {
+    const errors: Error[] = [];
+    page.on('pageerror', (error) => errors.push(error));
+    await page.setContent(
+      '<!doctype html><div style="height: 40px; width: 40px"></div>'
+    );
+    await page.addScriptTag({content: fixture});
+    const result = await page.evaluate(async (scenario) => {
+      const {DragDropManager, Draggable, Feedback} = window.feedbackFixture;
+      const element = document.querySelector('div')!;
+      let exercised = false;
+      let finish!: () => void;
+      const animation = () => {
+        if (scenario === 'pending animation')
+          return new Promise<void>((resolve) => (finish = resolve));
+        exercised =
+          scenario === 'throwing animation' ||
+          scenario === 'rejected animation';
+        if (scenario === 'throwing animation') throw new Error('animation');
+        return Promise.reject(new Error('animation'));
+      };
+      const dropAnimation =
+        scenario === 'canceled web animation' ? {duration: 60_000} : animation;
+      const manager = new DragDropManager({
+        plugins: [Feedback.configure({dropAnimation})],
+        sensors: [],
+      });
+      const source = new Draggable({id: 'card', element}, manager);
+      source.register();
+      const frame = () => new Promise(requestAnimationFrame);
+      try {
+        manager.actions.start({source, coordinates: {x: 10, y: 10}});
+        await Promise.resolve();
+        if (scenario === 'immediate drop') {
+          exercised = element.hasAttribute('data-dnd-dragging');
+        } else {
+          manager.actions.move({by: {x: 30, y: 0}});
+        }
+        if (scenario === 'canceled web animation') {
+          manager.monitor.addEventListener('dragend', () => {
+            const slot = document.querySelector<HTMLElement>(
+              '[data-dnd-placeholder]'
+            )!;
+            slot.style.height = '80px';
+            slot.style.width = '120px';
+          });
+        } else if (scenario === 'rejected render') {
+          manager.renderer = {
+            get rendering() {
+              if (!manager.dragOperation.status.dropped)
+                return Promise.resolve();
+              exercised = true;
+              return Promise.reject(new Error('render'));
+            },
+          };
+        }
+        manager.actions.stop();
+        await frame();
+        if (scenario === 'pending animation') {
+          exercised = source.status === 'dropping';
+          finish();
+        } else if (scenario === 'canceled web animation') {
+          const [running] = element.getAnimations();
+          const [from, to] = (running.effect as KeyframeEffect).getKeyframes();
+          exercised =
+            from.minHeight === '40px' &&
+            from.maxWidth === '40px' &&
+            to.maxHeight === '80px' &&
+            to.minWidth === '120px';
+          running?.cancel();
+        }
+        await frame();
+        return {
+          exercised,
+          status: source.status,
+          idle: manager.dragOperation.status.idle,
+          leftover: !!document.querySelector(
+            '[data-dnd-placeholder], [data-dnd-dragging], [data-dnd-dropping]'
+          ),
+        };
+      } finally {
+        manager.destroy();
+        source.destroy();
+      }
+    }, scenario);
+    expect(result).toEqual({
+      exercised: true,
+      status: 'idle',
+      idle: true,
+      leftover: false,
+    });
+    expect(errors).toEqual([]);
+  });
+}
+
+for (const fail of [false, true]) {
+  test(
+    fail
+      ? 'a failed drop releases the paused keyboard transition'
+      : 'dropping mid-keyboard transition lands on the placeholder',
+    async ({page}) => {
+      await page.setContent(
+        '<!doctype html><div style="height: 40px; width: 40px"></div>'
+      );
+      await page.addScriptTag({content: fixture});
+      const result = await page.evaluate(async (fail) => {
+        const {DragDropManager, Draggable, Feedback} = window.feedbackFixture;
+        const element = document.querySelector('div')!;
+        const manager = new DragDropManager({
+          plugins: [
+            Feedback.configure({
+              keyboardTransition: {duration: 60_000, easing: 'linear'},
+              dropAnimation: {duration: 60_000},
+            }),
+          ],
+          sensors: [],
+        });
+        const source = new Draggable({id: 'card', element}, manager);
+        source.register();
+        const frame = () => new Promise(requestAnimationFrame);
+
+        try {
+          manager.actions.start({
+            source,
+            coordinates: {x: 10, y: 10},
+            event: new KeyboardEvent('keydown', {code: 'Space'}),
+          });
+          await frame();
+          manager.actions.move({by: {x: 100, y: 0}});
+          await frame();
+          // Seek to a known intermediate position while the transition is running.
+          const [transition] = element.getAnimations();
+          transition.currentTime = 15_000;
+          let failed = false;
+          if (fail) {
+            element.animate = () => {
+              failed = true;
+              throw new Error('cannot create the drop animation');
+            };
+          }
+          manager.actions.stop();
+          await frame();
+
+          if (fail) {
+            return {
+              failed,
+              paused: transition.playState === 'paused',
+              idle: manager.dragOperation.status.idle,
+            };
+          }
+          const drop = element
+            .getAnimations()
+            .find((item) => item !== transition)!;
+          const [from, to] = (drop.effect as KeyframeEffect).getKeyframes();
+          drop.finish();
+          await frame();
+          return {
+            from: parseFloat(String(from.translate)),
+            to: parseFloat(String(to.translate)),
+            idle: manager.dragOperation.status.idle,
+          };
+        } finally {
+          manager.destroy();
+          source.destroy();
+        }
+      }, fail);
+      if (fail) {
+        expect(result).toEqual({failed: true, paused: false, idle: true});
+      } else {
+        expect(result.from).toBeCloseTo(25, 0);
+        expect(result.to).toBeCloseTo(0);
+        expect(result.idle).toBe(true);
+      }
+    }
+  );
+}
+
 for (const change of [
   'descendant content',
   'target replacement',
@@ -36,9 +221,9 @@ for (const change of [
   test(`clone feedback retains target geometry after ${change}`, async ({
     page,
   }) => {
-    await page.goto(
-      '/iframe.html?id=react-sortable-nested-collections--example&viewMode=story'
-    );
+    // This fixture supplies its own DOM. Keep it in view rather than appending
+    // its targets below the nested story, where collision measurement clips them.
+    await page.setContent('<!doctype html><html><body></body></html>');
     await page.addScriptTag({content: fixture});
     const result = await page.evaluate(async (change) => {
       const {

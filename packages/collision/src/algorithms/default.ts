@@ -1,6 +1,7 @@
 import type {CollisionDetector} from '@dnd-kit/abstract';
+import {Rectangle} from '@dnd-kit/geometry';
 
-import {pointerIntersection} from './pointerIntersection.ts';
+import {detectPointerIntersection} from './pointerIntersection.ts';
 import {detectShapeIntersection, isRectangle} from './shapeIntersection.ts';
 
 /**
@@ -14,18 +15,26 @@ import {detectShapeIntersection, isRectangle} from './shapeIntersection.ts';
  * use the live drag shape.
  */
 export const defaultCollisionDetection: CollisionDetector = (args) => {
-  const intersection = pointerIntersection(args);
-  if (intersection) {
-    const target = args.droppable.shape!;
-    if (isRectangle(target)) intersection.value = 1 / (1 + target.area);
-    return intersection;
-  }
+  const intersection = detectPointerIntersection(args, isRectangle);
+  if (intersection) return intersection;
 
   const {shape, transform} = args.dragOperation;
-  const query =
-    shape && isRectangle(shape.initial)
-      ? shape.initial.translate(transform.x, transform.y)
-      : shape?.current;
+  let query = shape?.current;
+  if (shape && isRectangle(shape.initial)) {
+    // Built-in intersection tests only need the translated bounds. Avoid
+    // cloning scale metadata for every candidate, but respect custom transforms.
+    const {initial} = shape;
+    const {x, y} = transform;
+    query =
+      initial.translate === Rectangle.prototype.translate
+        ? new Rectangle(
+            initial.left + x,
+            initial.top + y,
+            initial.width,
+            initial.height
+          )
+        : initial.translate(x, y);
+  }
 
   return detectShapeIntersection(args, query);
 };

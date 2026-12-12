@@ -8,6 +8,7 @@ import type {Modifier, Modifiers} from '../modifiers/index.ts';
 import {descriptor} from '../plugins/utilities.ts';
 
 import {DragActions} from './actions.ts';
+import {actionState} from './completion.ts';
 import {DragDropRegistry} from './registry.ts';
 import {DragOperation} from './operation.ts';
 import {DragDropMonitor} from './events.ts';
@@ -201,5 +202,7 @@ export class DragDropManager<T extends Draggable, U extends Droppable> {
 
     this.registry.destroy();
     this.collisionObserver.destroy();
+    // Suspensions and renderer promises may never settle after unmount.
+    actionState(this).session?.reset();
   };
 }

@@ -1,4 +1,9 @@
-import {batch, derived, ValueHistory} from '@dnd-kit/state';
+import {
+  batch,
+  computed,
+  type ReadonlySignal,
+  ValueHistory,
+} from '@dnd-kit/state';
 
 import {Point} from '../point';
 import type {Coordinates} from '../types';
@@ -14,31 +19,12 @@ export class Position extends ValueHistory<Point> {
 
   public velocity: Point = {x: 0, y: 0};
 
-  @derived
   public get delta() {
-    return Point.delta(this.current, this.initial);
+    return getDelta(this);
   }
 
-  @derived
   public get direction() {
-    const {current, previous} = this;
-
-    if (!previous) return null;
-
-    const delta = {
-      x: current.x - previous.x,
-      y: current.y - previous.y,
-    };
-
-    if (!delta.x && !delta.y) {
-      return null;
-    }
-
-    if (Math.abs(delta.x) > Math.abs(delta.y)) {
-      return delta.x > 0 ? 'right' : 'left';
-    }
-
-    return delta.y > 0 ? 'down' : 'up';
+    return getDirection(this);
   }
 
   public get current() {
@@ -72,3 +58,30 @@ export class Position extends ValueHistory<Point> {
     this.velocity = {x: 0, y: 0};
   }
 }
+
+// ValueHistory can call a subclass's reset() before Position fields exist.
+// Cache each computed value on first read, even during that initial reset.
+function derive<T>(read: (position: Position) => T) {
+  const values = new WeakMap<Position, ReadonlySignal<T>>();
+
+  return (position: Position) => {
+    let value = values.get(position);
+    if (!value) {
+      value = computed(() => read(position));
+      values.set(position, value);
+    }
+    return value.value;
+  };
+}
+
+const getDelta = derive(({current, initial}) => Point.delta(current, initial));
+
+const getDirection = derive(({current, previous}) => {
+  if (!previous) return null;
+
+  const x = current.x - previous.x;
+  const y = current.y - previous.y;
+  if (!x && !y) return null;
+  if (Math.abs(x) > Math.abs(y)) return x > 0 ? 'right' : 'left';
+  return y > 0 ? 'down' : 'up';
+});

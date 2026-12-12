@@ -3,27 +3,29 @@ type Callback = () => void;
 export class Scheduler<T extends (callback: Callback) => any> {
   constructor(private scheduler: T) {}
 
-  private pending: boolean = false;
   private tasks: Set<() => void> = new Set();
-  private resolvers: Set<() => void> = new Set();
+  private resolvers: Callback[] = [];
 
   public schedule(task: () => void): Promise<void> {
     this.tasks.add(task);
 
-    if (!this.pending) {
-      this.pending = true;
+    // The fallback scheduler can flush before schedule() returns.
+    const completion = new Promise<void>((resolve) =>
+      this.resolvers.push(resolve)
+    );
+
+    if (this.resolvers.length === 1) {
       this.scheduler(this.flush);
     }
 
-    return new Promise<void>((resolve) => this.resolvers.add(resolve));
+    return completion;
   }
 
   public flush = () => {
     const {tasks, resolvers} = this;
 
-    this.pending = false;
     this.tasks = new Set();
-    this.resolvers = new Set();
+    this.resolvers = [];
 
     for (const task of tasks) {
       task();

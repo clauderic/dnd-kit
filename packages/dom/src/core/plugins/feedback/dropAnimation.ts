@@ -48,15 +48,15 @@ export interface DropAnimationContext {
   styles: Styles;
   animation: DropAnimation | undefined;
   getElementMutationObserver: () => MutationObserver | undefined;
-  cleanup: () => void;
-  restoreFocus: () => void;
 }
 
-export function runDropAnimation(ctx: DropAnimationContext): void {
+export function runDropAnimation(
+  ctx: DropAnimationContext
+): Promise<unknown> | void {
   const {animation} = ctx;
 
   if (typeof animation === 'function') {
-    const result = animation({
+    return animation({
       source: ctx.source,
       element: ctx.element,
       feedbackElement: ctx.feedbackElement,
@@ -64,19 +64,11 @@ export function runDropAnimation(ctx: DropAnimationContext): void {
       translate: ctx.translate,
       moved: ctx.moved,
     });
-
-    Promise.resolve(result).then(() => {
-      ctx.cleanup();
-      requestAnimationFrame(ctx.restoreFocus);
-    });
-
-    return;
   }
 
-  const {
-    duration = DEFAULT_DURATION,
-    easing = DEFAULT_EASING,
-  } = animation ?? {};
+  // A drop handler may unmount the source. Animating its detached feedback
+  // would leave an orphaned placeholder affecting layout until the animation ends.
+  if (!ctx.feedbackElement.isConnected) return;
 
   showPopover(ctx.feedbackElement);
 
@@ -86,13 +78,26 @@ export function runDropAnimation(ctx: DropAnimationContext): void {
       (keyframe) => 'translate' in keyframe
     ) ?? [];
 
+  // DOMRectangle projects running transitions to their endpoint. Measure the
+  // same interpolated frame as the computed translate used to start the drop.
   runningAnimation?.pause();
+  const finished = animateToPlaceholder(ctx, animation);
+  if (!runningAnimation) return finished;
+  return finished.finally(() => runningAnimation.finish());
+}
 
+// A synchronous measurement or animation error must also release the paused
+// transition, so report it through the same promise as an animation rejection.
+async function animateToPlaceholder(
+  ctx: DropAnimationContext,
+  {
+    duration = DEFAULT_DURATION,
+    easing = DEFAULT_EASING,
+  }: DropAnimationOptions = {}
+) {
   const target = ctx.placeholder ?? ctx.element;
   const options = {
-    frameTransform: isSameFrame(ctx.feedbackElement, target)
-      ? null
-      : undefined,
+    frameTransform: isSameFrame(ctx.feedbackElement, target) ? null : undefined,
   };
   const current = new DOMRectangle(ctx.feedbackElement, options);
   const currentTranslate =
@@ -104,47 +109,28 @@ export function runDropAnimation(ctx: DropAnimationContext): void {
     x: currentTranslate.x - delta.x,
     y: currentTranslate.y - delta.y,
   };
-  const heightKeyframes =
-    Math.round(current.intrinsicHeight) !== Math.round(final.intrinsicHeight)
-      ? {
-          minHeight: [
-            `${current.intrinsicHeight}px`,
-            `${final.intrinsicHeight}px`,
-          ],
-          maxHeight: [
-            `${current.intrinsicHeight}px`,
-            `${final.intrinsicHeight}px`,
-          ],
-        }
-      : {};
-  const widthKeyframes =
-    Math.round(current.intrinsicWidth) !== Math.round(final.intrinsicWidth)
-      ? {
-          minWidth: [
-            `${current.intrinsicWidth}px`,
-            `${final.intrinsicWidth}px`,
-          ],
-          maxWidth: [
-            `${current.intrinsicWidth}px`,
-            `${final.intrinsicWidth}px`,
-          ],
-        }
-      : {};
+  const keyframes: PropertyIndexedKeyframes = {
+    translate: [
+      `${currentTranslate.x}px ${currentTranslate.y}px 0`,
+      `${finalTranslate.x}px ${finalTranslate.y}px 0`,
+    ],
+  };
+  function resize(axis: 'Height' | 'Width', from: number, to: number) {
+    if (Math.round(from) === Math.round(to)) return;
+    const values = [`${from}px`, `${to}px`];
+    keyframes[`min${axis}`] = values;
+    keyframes[`max${axis}`] = values;
+  }
+  resize('Height', current.intrinsicHeight, final.intrinsicHeight);
+  resize('Width', current.intrinsicWidth, final.intrinsicWidth);
 
   ctx.styles.set({transition: ctx.transition}, CSS_PREFIX);
   ctx.feedbackElement.setAttribute(DROPPING_ATTRIBUTE, '');
   ctx.getElementMutationObserver()?.takeRecords();
 
-  animateTransform({
+  return animateTransform({
     element: ctx.feedbackElement,
-    keyframes: {
-      ...heightKeyframes,
-      ...widthKeyframes,
-      translate: [
-        `${currentTranslate.x}px ${currentTranslate.y}px 0`,
-        `${finalTranslate.x}px ${finalTranslate.y}px 0`,
-      ],
-    },
+    keyframes,
     options: {
       duration: prefersReducedMotion(getWindow(ctx.feedbackElement))
         ? 0
@@ -153,10 +139,5 @@ export function runDropAnimation(ctx: DropAnimationContext): void {
           : 0,
       easing,
     },
-  }).then(() => {
-    ctx.feedbackElement.removeAttribute(DROPPING_ATTRIBUTE);
-    runningAnimation?.finish();
-    ctx.cleanup();
-    requestAnimationFrame(ctx.restoreFocus);
   });
 }
