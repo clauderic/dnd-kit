@@ -194,15 +194,16 @@ export class DragDropManager<T extends Draggable, U extends Droppable> {
    * Cleans up resources and stops any active drag operations.
    */
   public destroy = () => {
-    if (!this.dragOperation.status.idle) {
-      this.actions.stop({canceled: true});
+    try {
+      if (!this.dragOperation.status.idle) {
+        this.actions.stop({canceled: true});
+      }
+    } finally {
+      this.dragOperation.modifiers.forEach((modifier) => modifier.destroy());
+      this.registry.destroy();
+      this.collisionObserver.destroy();
+      // Suspensions and renderer promises may never settle after unmount.
+      actionState(this).session?.reset();
     }
-
-    this.dragOperation.modifiers.forEach((modifier) => modifier.destroy());
-
-    this.registry.destroy();
-    this.collisionObserver.destroy();
-    // Suspensions and renderer promises may never settle after unmount.
-    actionState(this).session?.reset();
   };
 }

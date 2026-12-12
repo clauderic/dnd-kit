@@ -192,7 +192,9 @@ export class DragActions<
       try {
         batch(() => {
           if (args.source != null) this.setDragSource(args.source);
-          if (!dragOperation.source) {
+          // The remount fallback may still refer to a preselected source.
+          const source = dragOperation.source;
+          if (!source || source.id !== dragOperation.sourceIdentifier) {
             throw new Error(
               'Cannot start a drag operation without a drag source'
             );

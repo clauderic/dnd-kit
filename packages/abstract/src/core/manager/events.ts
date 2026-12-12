@@ -76,9 +76,19 @@ class Monitor<T extends Events> {
       return;
     }
 
+    const {dragOperation}: DragDropManager<any, any> = args[1];
+    const {controller} = dragOperation;
     for (const listener of listeners) {
       const result = listener(...args);
       if (result != null) recordCompletion(args[0], result);
+      // A listener can tear down the manager or start a replacement drag.
+      // dragend itself runs after abort and can have multiple subscribers.
+      if (
+        controller &&
+        (dragOperation.controller !== controller ||
+          (name !== 'dragend' && controller.signal.aborted))
+      )
+        break;
     }
   }
 }

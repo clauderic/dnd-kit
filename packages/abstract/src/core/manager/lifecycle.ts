@@ -51,15 +51,20 @@ export class DragSession<T extends Draggable, U extends Droppable> {
           !dragOperation.status.initializing
         )
           return;
-        batch(() => {
-          this.phase = StatusValue.Dragging;
-          dragOperation.status.set(this.phase);
-          monitor.dispatch('dragstart', {
-            nativeEvent,
-            operation: dragOperation.snapshot(),
-            cancelable: false,
+        try {
+          batch(() => {
+            this.phase = StatusValue.Dragging;
+            dragOperation.status.set(this.phase);
+            monitor.dispatch('dragstart', {
+              nativeEvent,
+              operation: dragOperation.snapshot(),
+              cancelable: false,
+            });
           });
-        });
+        } catch (error) {
+          this.stop(true);
+          throw error;
+        }
       },
       () => {
         this.stop(true);
@@ -111,8 +116,12 @@ export class DragSession<T extends Draggable, U extends Droppable> {
     this.phase = 'ended';
     const {dragOperation, monitor} = this.manager;
     actionState(this.manager).reset();
+    // Both abort listeners and effects observing cancellation can synchronously
+    // destroy the manager. Never update or notify a session after teardown.
     this.controller.abort();
+    if (!this.isCurrent()) return;
     dragOperation.canceled = canceled;
+    if (!this.isCurrent()) return;
 
     const holds: Promise<void>[] = [];
     try {
@@ -149,6 +158,7 @@ export class DragSession<T extends Draggable, U extends Droppable> {
       if (!this.isCurrent()) return;
       this.phase = StatusValue.Dropped;
       manager.dragOperation.status.set(this.phase);
+      if (!this.isCurrent()) return;
       const {source} = manager.dragOperation;
       if (source?.status === 'dropping') {
         this.dispose = effect(() => {

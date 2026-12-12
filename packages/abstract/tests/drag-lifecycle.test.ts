@@ -5,7 +5,7 @@ import {
   Draggable,
   type DragEndEvent,
 } from '@dnd-kit/abstract';
-import {effect} from '@dnd-kit/state';
+import {effect, untracked} from '@dnd-kit/state';
 
 function deferred() {
   let resolve!: () => void;
@@ -57,6 +57,14 @@ describe('Drag lifecycle', () => {
     expect(() => start('B')).toThrow('active');
     expect(operation.source?.id).toBe('A');
     expect(operation.controller).toBe(controller);
+  });
+
+  it('does not start an unknown source using a preselected draggable', () => {
+    const {operation, actions, start} = setup();
+    actions.setDragSource('A');
+    expect(operation.source?.id).toBe('A');
+    expect(() => start('missing')).toThrow('without a drag source');
+    expect(operation.status.idle).toBe(true);
   });
 
   it('does not use the previous drag as a fallback for an unknown source', async () => {
@@ -125,6 +133,33 @@ describe('Drag lifecycle', () => {
     expect(events).toEqual(['end', 'start']);
   });
 
+  it('releases the drag when a dragstart listener throws', async () => {
+    const {manager, monitor, start, operation, ends} = setup();
+    // Observe the error on the renderer continuation without swallowing it.
+    const rendering = Promise.resolve();
+    const then = rendering.then.bind(rendering);
+    const errors: unknown[] = [];
+    rendering.then = (resolve, reject) => {
+      const result = then(resolve, reject);
+      result.catch((error) => errors.push(error));
+      return result;
+    };
+    manager.renderer = {rendering};
+    const error = new Error('dragstart');
+    const remove = monitor.addEventListener('dragstart', () => {
+      throw error;
+    });
+    start();
+    await flush();
+    expect(errors).toEqual([error]);
+    expect(ends.map((end) => end.canceled)).toEqual([true]);
+    expect(operation.status.idle).toBe(true);
+    remove();
+    start('B');
+    await flush();
+    expect(operation.source?.id).toBe('B');
+  });
+
   it('cancels a rejected initial render and admits another drag', async () => {
     const {manager, start, operation, events, ends} = setup();
     manager.renderer = {rendering: Promise.reject(new Error('render'))};
@@ -156,6 +191,73 @@ describe('Drag lifecycle', () => {
       expect(operation.status.idle).toBe(true);
       unsubscribe();
       expect(start('B').signal.aborted).toBe(false);
+    });
+  }
+
+  it('stops dispatching an aborted start before it can cancel the next drag', async () => {
+    const {operation, actions, start, monitor, events} = setup();
+    const seen: string[] = [];
+    const remove = monitor.addEventListener('beforedragstart', () => {
+      remove();
+      operation.controller!.abort();
+      start('B');
+    });
+    monitor.addEventListener('beforedragstart', ({operation}) => {
+      const id = String(operation.source?.id);
+      seen.push(id);
+      if (id === 'A') actions.stop({canceled: true});
+    });
+    start();
+    await flush();
+    expect(seen).toEqual(['B']);
+    expect(events).toEqual(['start']);
+    expect(operation.source?.id).toBe('B');
+  });
+
+  for (const name of [
+    'dragstart',
+    'dragmove',
+    'dragover',
+    'dragend',
+  ] as const) {
+    it(`stops calling ${name} listeners once the manager is destroyed`, async () => {
+      const {manager, actions, start, monitor, operation, events} = setup();
+      monitor.addEventListener(name, () => manager.destroy());
+      monitor.addEventListener(name, () => events.push('late'));
+      start();
+      await flush();
+      if (name === 'dragmove') actions.move({by: {x: 1, y: 0}});
+      if (name === 'dragover') await actions.setDropTarget('B');
+      if (name === 'dragend') actions.stop();
+      await flush();
+      expect(operation.status.idle).toBe(true);
+      expect(events).not.toContain('late');
+    });
+  }
+
+  for (const during of ['abort', 'canceled']) {
+    it(`does not emit dragend after teardown during ${during}`, async () => {
+      const {manager, actions, operation, start, events} = setup();
+      const controller = start();
+      await flush();
+      const destroy = () => {
+        manager.destroy();
+        events.push('destroyed');
+      };
+      if (during === 'abort')
+        controller.signal.addEventListener('abort', destroy);
+      const dispose = effect(() => {
+        if (during === 'canceled' && operation.canceled) untracked(destroy);
+      });
+      try {
+        actions.stop({canceled: true});
+        await flush();
+        expect(events).toEqual(['start', 'destroyed']);
+        expect(operation.status.idle).toBe(true);
+        expect(operation.canceled).toBe(during === 'canceled');
+      } finally {
+        dispose();
+      }
     });
   }
 
@@ -279,6 +381,41 @@ describe('Drag lifecycle', () => {
     actions.stop();
     await flush();
     expect(ends[0].operation.position.current).toEqual({x: 13, y: 20});
+  });
+
+  it('still destroys the registry when cancellation throws', async () => {
+    const {manager, monitor, start} = setup();
+    start();
+    await flush();
+    monitor.addEventListener('dragend', () => {
+      throw new Error('cancel');
+    });
+    expect(() => manager.destroy()).toThrow('cancel');
+    expect(manager.registry.draggables.has('A')).toBe(false);
+  });
+
+  it('does not request another render after teardown on dropped', async () => {
+    const {manager, start, operation, actions} = setup();
+    start();
+    await flush();
+    let renders = 0;
+    manager.renderer = {
+      get rendering() {
+        renders++;
+        return Promise.resolve();
+      },
+    };
+    const dispose = effect(() => {
+      if (operation.status.dropped) untracked(() => manager.destroy());
+    });
+    try {
+      actions.stop();
+      await flush();
+      expect(operation.status.idle).toBe(true);
+      expect(renders).toBe(1);
+    } finally {
+      dispose();
+    }
   });
 
   it('releases a suspended drop on destruction even if no listener resumes', async () => {
