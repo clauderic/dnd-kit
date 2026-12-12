@@ -1,4 +1,5 @@
 import {afterEach, describe, expect, it} from 'bun:test';
+import {DragDropManager} from '@dnd-kit/abstract';
 import {effect} from '@dnd-kit/state';
 import {Rectangle} from '@dnd-kit/geometry';
 
@@ -130,6 +131,34 @@ describe('optimistic sorting completion', () => {
       expect(setup.calls).toEqual(['1']);
     });
   }
+
+  it('rolls back a canceled reorder before an immediate drop resets the drag', async () => {
+    const setup = createSetup(2);
+    const {items, parent} = setup;
+    const manager = new DragDropManager({
+      plugins: [OptimisticSortingPlugin],
+    });
+    cleanup.push(() => manager.destroy());
+    for (const item of items) {
+      // Use the real action lifecycle with no feedback animation or DOM observers.
+      item.target = undefined;
+      item.manager = manager as unknown as typeof setup.manager;
+      item.register();
+    }
+
+    const [first, second] = parent.children;
+    manager.actions.start({source: items[0].id, coordinates: {x: 0, y: 0}});
+    await flush();
+    await manager.actions.setDropTarget(items[1].id);
+    expect(items.map(({index}) => index)).toEqual([1, 0]);
+    expect(parent.children[0]).toBe(second);
+
+    manager.actions.stop({canceled: true});
+    await flush();
+    expect(manager.dragOperation.status.idle).toBe(true);
+    expect(items.map(({index}) => index)).toEqual([0, 1]);
+    expect(parent.children[0]).toBe(first);
+  });
 
   it('does not apply a cancellation rollback to a new controller', async () => {
     const setup = createSetup();

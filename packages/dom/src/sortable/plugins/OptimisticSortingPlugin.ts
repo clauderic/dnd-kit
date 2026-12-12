@@ -170,12 +170,14 @@ export class OptimisticSortingPlugin extends Plugin<DragDropManager> {
 
           if (!initialGroupInstances) return;
 
-          // Wait for the renderer to handle the event before attempting to optimistically update
-          const rendered = await manager.renderer.rendering.then(
-            () => true,
-            () => false
-          );
-          if (rendered && current()) {
+          // An extra promise reaction here can let an immediate drop reset
+          // the controller before this rollback runs.
+          try {
+            await manager.renderer.rendering;
+          } catch {
+            return;
+          }
+          if (current()) {
             const newInstances = getSortableInstances();
 
             if (hasChanged(sortableIndices, instances, newInstances)) {
