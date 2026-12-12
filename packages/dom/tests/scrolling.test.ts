@@ -136,6 +136,46 @@ describe('scroll cleanup', () => {
     expect(tracker.current.isLocked()).toBe(true);
   });
 
+  for (const canceled of [false, true]) {
+    it(`${canceled ? 'discards' : 'drains'} keyboard scrolling on same-frame release`, async () => {
+      class KeyEvent extends Event {}
+      Object.assign(window, {KeyboardEvent: KeyEvent});
+      const manager = new DragDropManager();
+      const source = new Draggable({id: 'source', register: false}, manager);
+      source.register();
+      const scroller = new Scroller(manager as unknown as DOMManager);
+      const element = scrollable();
+      scroller.getScrollableElements = () => new Set([element]);
+      const ends: number[] = [];
+      manager.monitor.addEventListener('dragend', () => {
+        ends.push(element.scrollLeft);
+      });
+
+      try {
+        manager.actions.start({
+          source,
+          coordinates: {x: 0, y: 0},
+          event: new KeyEvent('keydown'),
+        });
+        await manager.renderer.rendering;
+        manager.actions.move({by: {x: -1, y: 0}});
+        manager.actions.stop({canceled});
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(ends).toEqual(canceled ? [50] : []);
+        expect(element.scrollLeft).toBe(50);
+
+        frames.shift()!();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(ends).toEqual([canceled ? 50 : 25]);
+        expect(element.scrollLeft).toBe(canceled ? 50 : 25);
+        expect(manager.dragOperation.status.idle).toBe(true);
+      } finally {
+        scroller.destroy();
+        manager.destroy();
+      }
+    });
+  }
+
   it('discards queued writes when the drag ends before the next frame', async () => {
     const manager = new DragDropManager();
     const source = new Draggable({id: 'source', register: false}, manager);

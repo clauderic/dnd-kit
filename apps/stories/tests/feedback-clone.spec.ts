@@ -131,6 +131,88 @@ for (const scenario of [
   });
 }
 
+for (const fail of [false, true]) {
+  test(
+    fail
+      ? 'a failed drop releases the paused keyboard transition'
+      : 'dropping mid-keyboard transition lands on the placeholder',
+    async ({page}) => {
+      await page.setContent(
+        '<!doctype html><div style="height: 40px; width: 40px"></div>'
+      );
+      await page.addScriptTag({content: fixture});
+      const result = await page.evaluate(async (fail) => {
+        const {DragDropManager, Draggable, Feedback} = window.feedbackFixture;
+        const element = document.querySelector('div')!;
+        const manager = new DragDropManager({
+          plugins: [
+            Feedback.configure({
+              keyboardTransition: {duration: 60_000, easing: 'linear'},
+              dropAnimation: {duration: 60_000},
+            }),
+          ],
+          sensors: [],
+        });
+        const source = new Draggable({id: 'card', element}, manager);
+        source.register();
+        const frame = () => new Promise(requestAnimationFrame);
+
+        try {
+          manager.actions.start({
+            source,
+            coordinates: {x: 10, y: 10},
+            event: new KeyboardEvent('keydown', {code: 'Space'}),
+          });
+          await frame();
+          manager.actions.move({by: {x: 100, y: 0}});
+          await frame();
+          // Seek to a known intermediate position while the transition is running.
+          const [transition] = element.getAnimations();
+          transition.currentTime = 15_000;
+          let failed = false;
+          if (fail) {
+            element.animate = () => {
+              failed = true;
+              throw new Error('cannot create the drop animation');
+            };
+          }
+          manager.actions.stop();
+          await frame();
+
+          if (fail) {
+            return {
+              failed,
+              paused: transition.playState === 'paused',
+              idle: manager.dragOperation.status.idle,
+            };
+          }
+          const drop = element
+            .getAnimations()
+            .find((item) => item !== transition)!;
+          const [from, to] = (drop.effect as KeyframeEffect).getKeyframes();
+          drop.finish();
+          await frame();
+          return {
+            from: parseFloat(String(from.translate)),
+            to: parseFloat(String(to.translate)),
+            idle: manager.dragOperation.status.idle,
+          };
+        } finally {
+          manager.destroy();
+          source.destroy();
+        }
+      }, fail);
+      if (fail) {
+        expect(result).toEqual({failed: true, paused: false, idle: true});
+      } else {
+        expect(result.from).toBeCloseTo(25, 0);
+        expect(result.to).toBeCloseTo(0);
+        expect(result.idle).toBe(true);
+      }
+    }
+  );
+}
+
 for (const change of [
   'descendant content',
   'target replacement',

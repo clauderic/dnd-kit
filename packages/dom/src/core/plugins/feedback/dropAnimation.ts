@@ -70,9 +70,6 @@ export function runDropAnimation(
   // would leave an orphaned placeholder affecting layout until the animation ends.
   if (!ctx.feedbackElement.isConnected) return;
 
-  const {duration = DEFAULT_DURATION, easing = DEFAULT_EASING} =
-    animation ?? {};
-
   showPopover(ctx.feedbackElement);
 
   const [, runningAnimation] =
@@ -81,6 +78,23 @@ export function runDropAnimation(
       (keyframe) => 'translate' in keyframe
     ) ?? [];
 
+  // DOMRectangle projects running transitions to their endpoint. Measure the
+  // same interpolated frame as the computed translate used to start the drop.
+  runningAnimation?.pause();
+  const finished = animateToPlaceholder(ctx, animation);
+  if (!runningAnimation) return finished;
+  return finished.finally(() => runningAnimation.finish());
+}
+
+// A synchronous measurement or animation error must also release the paused
+// transition, so report it through the same promise as an animation rejection.
+async function animateToPlaceholder(
+  ctx: DropAnimationContext,
+  {
+    duration = DEFAULT_DURATION,
+    easing = DEFAULT_EASING,
+  }: DropAnimationOptions = {}
+) {
   const target = ctx.placeholder ?? ctx.element;
   const options = {
     frameTransform: isSameFrame(ctx.feedbackElement, target) ? null : undefined,
@@ -114,7 +128,7 @@ export function runDropAnimation(
   ctx.feedbackElement.setAttribute(DROPPING_ATTRIBUTE, '');
   ctx.getElementMutationObserver()?.takeRecords();
 
-  const finished = animateTransform({
+  return animateTransform({
     element: ctx.feedbackElement,
     keyframes,
     options: {
@@ -126,7 +140,4 @@ export function runDropAnimation(
       easing,
     },
   });
-  if (!runningAnimation) return finished;
-  runningAnimation.pause();
-  return finished.finally(() => runningAnimation.finish());
 }

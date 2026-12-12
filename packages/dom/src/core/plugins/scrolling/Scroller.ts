@@ -113,6 +113,8 @@ export class Scroller extends CorePlugin<DragDropManager> {
       // Prevent the move event if we can scroll to the new coordinates
       if (this.scroll({by: event.by})) {
         event.preventDefault();
+        // The keyboard command is complete once its scroll has been applied.
+        return this.#meta?.completion;
       }
     });
 
@@ -133,7 +135,11 @@ export class Scroller extends CorePlugin<DragDropManager> {
     };
   }
 
-  #meta: {element: Element; by: Coordinates} | undefined;
+  #meta?: {
+    element: Element;
+    by: Coordinates;
+    completion?: Promise<void>;
+  };
 
   #scroll = () => {
     if (!this.#meta) {
@@ -228,7 +234,7 @@ export class Scroller extends CorePlugin<DragDropManager> {
                 },
               };
 
-              scheduler.schedule(this.#scroll);
+              this.#meta.completion = scheduler.schedule(this.#scroll);
 
               return true;
             }
