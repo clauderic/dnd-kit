@@ -32,4 +32,10 @@ The model explores two successive drags, up to two outstanding actions per drag,
 
 The model explores three commands, including prevention, queued writes, and delayed relative handlers. The model checks that listeners never receive a command older than the last committed absolute move. Its reference position applies each command immediately in issue order. Without the sequence guard, two relative steps followed by an absolute move to 30 can settle at 31. The [runtime tests](../tests/drag-lifecycle.test.ts) exercise all 64 command and prevention combinations as well as nested dispatch.
 
+## DropCompletion
+
+This model checks a keyboard release with two pending actions, a scroll and a target placement. A task ahead of the scroll in the shared frame can throw. A second render can replace the first before it commits. The checks require the frame to settle every scroll, the normal drop to preserve the keyboard delta, and placement to wait for the latest render. Cancellation discards uncommitted work.
+
+The [scheduler tests](../../dom/tests/scheduler.test.ts), [geometry tests](../../dom/tests/collision-geometry.test.ts), and [keyboard browser tests](../../../apps/stories/tests/sensor-lifecycle.spec.ts) exercise these interleavings in the implementation.
+
 These finite models check safety within their bounds. They abstract away DOM layout and user callback bodies. Progress still depends on external promises and suspension holders settling or being canceled.
