@@ -253,6 +253,71 @@ describe('Action completion', () => {
     expect(manager.dragOperation.targetIdentifier).toBe('C');
   });
 
+  for (const first of ['move', 'placement']) {
+    it(`rechecks geometry changed by an overlapping pointer handler when ${first} finishes first`, async () => {
+      const {manager, ends} = await setup();
+      const {actions, registry, monitor} = manager;
+      const movement = deferred();
+      const placement = deferred();
+      const layout = deferred();
+      const targets: string[] = [];
+      monitor.addEventListener('dragmove', async () => {
+        await layout.promise;
+        registry.droppables.get('B')!.shape = new Rectangle(400, 0, 100, 100);
+        registry.droppables.get('C')!.shape = new Rectangle(200, 0, 100, 100);
+        await movement.promise;
+      });
+      monitor.addEventListener('dragover', ({operation}) => {
+        targets.push(String(operation.target?.id));
+        if (operation.target?.id === 'B') return placement.promise;
+      });
+      actions.move({to: {x: 250, y: 50}});
+      actions.stop();
+      await flush();
+      expect(targets).toEqual(['B']);
+      layout.resolve();
+      await flush();
+      (first === 'move' ? movement : placement).resolve();
+      await flush();
+      expect(ends).toHaveLength(0);
+      movement.resolve();
+      placement.resolve();
+      await flush();
+      expect(targets).toEqual(['B', 'C']);
+      expect(ends.map((end) => end.operation.target?.id)).toEqual(['C']);
+    });
+  }
+
+  it('retains an explicit sortable self-target when the pointer handler finishes', async () => {
+    const {manager, ends} = await setup();
+    const {actions, monitor, registry} = manager;
+    const movement = deferred();
+    const placement = deferred();
+    new Droppable(
+      {id: 'source', register: false, collisionDetector: () => null},
+      manager
+    ).register();
+    monitor.addEventListener('dragmove', async () => {
+      await movement.promise;
+      registry.droppables.get('B')!.shape = new Rectangle(400, 0, 100, 100);
+      registry.droppables.get('C')!.shape = new Rectangle(200, 0, 100, 100);
+    });
+    monitor.addEventListener('dragover', async ({operation}) => {
+      if (operation.target?.id === 'B') {
+        await actions.setDropTarget('source');
+        await placement.promise;
+      }
+    });
+    actions.move({to: {x: 250, y: 50}});
+    actions.stop();
+    await flush();
+    movement.resolve();
+    await flush();
+    placement.resolve();
+    await flush();
+    expect(ends.map((end) => end.operation.target?.id)).toEqual(['source']);
+  });
+
   it('publishes and applies collisions throughout overlapping absolute move handlers', async () => {
     const {manager, ends} = await setup();
     const work = Array.from({length: 6}, deferred);

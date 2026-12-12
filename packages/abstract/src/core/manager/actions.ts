@@ -304,8 +304,27 @@ export class DragActions<
             // Absolute input can select a target while its asynchronous listeners
             // finish. Relative commands keep the gate until their full completion.
             appliedInput();
-            if (work) work.then(release, release);
-            else release();
+            if (!work) {
+              release();
+            } else if (!args.to) {
+              work.then(release, release);
+            } else {
+              const done = () => {
+                try {
+                  if (
+                    dragOperation.controller === controller &&
+                    dragOperation.sourceIdentifier === sourceId &&
+                    !controller.signal.aborted &&
+                    sequence === actions.lastApplied
+                  ) {
+                    collisionState(this.manager).finishPointerMove();
+                  }
+                } finally {
+                  release();
+                }
+              };
+              work.then(done, done);
+            }
           }
         };
 

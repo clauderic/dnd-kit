@@ -41,6 +41,26 @@ export class CollisionState {
     }
   }
 
+  // An absolute move handler can change the layout while dragover is
+  // rendering. Recheck a conflicting hit once the move settles, preserving
+  // explicit sortable self-targets.
+  finishPointerMove() {
+    const {applied, manager} = this;
+    const {targetIdentifier: target} = manager.dragOperation;
+    if (
+      !applied ||
+      applied.input !== this.input ||
+      target === applied.source ||
+      (applied.acknowledgment ?? applied.target) !== target
+    )
+      return;
+    const observer = manager.collisionObserver;
+    if (this.dirty || (observer.collisions[0]?.id ?? null) !== target) {
+      this.applied = undefined;
+      observer.forceUpdate(false);
+    }
+  }
+
   reset() {
     this.generation++;
     this.applied = undefined;

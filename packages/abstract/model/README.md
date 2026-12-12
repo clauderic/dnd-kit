@@ -38,4 +38,8 @@ This model checks a keyboard release with two pending actions, a scroll and a ta
 
 The [scheduler tests](../../dom/tests/scheduler.test.ts), [geometry tests](../../dom/tests/collision-geometry.test.ts), and [keyboard browser tests](../../../apps/stories/tests/sensor-lifecycle.spec.ts) exercise these interleavings in the implementation.
 
+## Placement
+
+A pointer move selects B and starts a placement. Its asynchronous handler can shift C under the pointer before or after the placement finishes. The model checks that the drop chooses the final hit while preserving an explicit sortable self-target. The [action tests](../tests/action-completion.test.ts) exercise both completion orders with deferred handlers.
+
 These finite models check safety within their bounds. They abstract away DOM layout and user callback bodies. Progress still depends on external promises and suspension holders settling or being canceled.
