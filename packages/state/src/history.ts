@@ -1,4 +1,4 @@
-import {batch, signal, type Signal} from '@preact/signals-core';
+import {batch, signal} from '@preact/signals-core';
 
 export type WithHistory<T> = {
   current: T;
@@ -19,7 +19,7 @@ export class ValueHistory<T> implements WithHistory<T> {
     while (prototype && !initialized.has(prototype)) {
       for (const key of ['current', 'initial', 'previous']) {
         const descriptor = Object.getOwnPropertyDescriptor(prototype, key);
-        if (descriptor && !descriptor.enumerable) {
+        if (descriptor?.configurable && !descriptor.enumerable) {
           Object.defineProperty(prototype, key, {enumerable: true});
         }
       }
@@ -28,24 +28,24 @@ export class ValueHistory<T> implements WithHistory<T> {
       prototype = Object.getPrototypeOf(prototype);
     }
 
-    this.#initial = signal(defaultValue);
-    this.#current = signal(defaultValue);
     this.reset = this.reset.bind(this);
     this.reset();
   }
 
-  #initial: Signal<T>;
+  // An overridden reset() can set current directly. Start empty so that
+  // first assignment establishes the initial value without a previous entry.
+  #initial = signal<T>();
   #previous = signal<T>();
-  #current: Signal<T>;
+  #current = signal<T>();
 
   /** Current value */
   public get current(): T {
-    return this.#current.value;
+    return this.#current.value!;
   }
 
   /** Initial value */
   public get initial(): T {
-    return this.#initial.value;
+    return this.#initial.value!;
   }
 
   /** Previous value */

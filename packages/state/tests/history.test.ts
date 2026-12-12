@@ -22,6 +22,34 @@ it('snapshots history fields inherited through an intermediate override', () => 
   });
 });
 
+it('constructs a child with a frozen intermediate accessor', () => {
+  class Intermediate extends ValueHistory<number> {
+    get initial() {
+      return super.initial;
+    }
+  }
+  Object.freeze(Intermediate.prototype);
+  class Child extends Intermediate {}
+
+  const history = new Child(1);
+  history.current = 2;
+  expect(history.initial).toBe(1);
+  expect(history.current).toBe(2);
+});
+
+it('lets overridden reset supply the first history entry', () => {
+  class Counter extends ValueHistory<number> {
+    reset(value = this.defaultValue) {
+      this.current = value + 1;
+    }
+  }
+
+  const history = new Counter(1);
+  expect(history.current).toBe(2);
+  expect(history.initial).toBe(2);
+  expect(history.previous).toBeUndefined();
+});
+
 it('publishes history atomically and retains enumerable snapshots', () => {
   const history = new ValueHistory({n: 1}, (a, b) => a.n === b.n);
   const seen: unknown[] = [];
