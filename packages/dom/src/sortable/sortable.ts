@@ -112,6 +112,13 @@ export interface SortableInput<T extends Data>
   plugins?: Customizable<Plugins>;
 }
 
+/** Resolve per-item plugin overrides against the built-in sortable plugins. */
+export function resolveSortablePlugins(
+  plugins: Customizable<Plugins> | undefined
+): Plugins {
+  return resolveCustomizable(plugins, defaultPlugins);
+}
+
 export const defaultSortableTransition: SortableTransition = {
   duration: 250,
   easing: 'cubic-bezier(0.25, 1, 0.5, 1)',
@@ -191,7 +198,7 @@ export class Sortable<T extends Data = Data> {
     }: SortableInput<T>,
     manager: DragDropManager<any, any> | undefined
   ) {
-    const plugins = resolveCustomizable(pluginsInput, defaultPlugins);
+    const plugins = resolveSortablePlugins(pluginsInput);
     const disabledState = normalizeDisabled(disabled);
 
     this.droppable = new SortableDroppable<T>(
@@ -405,7 +412,7 @@ export class Sortable<T extends Data = Data> {
   }
 
   public set plugins(value: Customizable<Plugins> | undefined) {
-    this.draggable.plugins = resolveCustomizable(value, defaultPlugins);
+    this.draggable.plugins = resolveSortablePlugins(value);
   }
 
   public set disabled(value: SortableDisabledValue) {

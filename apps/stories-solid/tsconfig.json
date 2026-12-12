@@ -1,5 +1,9 @@
 {
   "extends": "../../config/typescript/solid.json",
+  "compilerOptions": {
+    "module": "ESNext",
+    "moduleResolution": "Bundler"
+  },
   "include": ["."],
   "exclude": ["dist", "build", "node_modules"]
 }

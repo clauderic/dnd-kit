@@ -1,5 +1,6 @@
+import {readFile} from 'node:fs/promises';
+import {transform} from '@solidjs/compiler';
 import {defineConfig} from 'tsup';
-import {solidPlugin} from 'esbuild-plugin-solid';
 
 export default defineConfig((options) => ({
   dts: true,
@@ -13,9 +14,24 @@ export default defineConfig((options) => ({
   format: ['esm', 'cjs'],
   sourcemap: true,
   treeshake: !options.watch,
-  esbuildPlugins: [solidPlugin()],
-  esbuildOptions(esbuildOptions) {
-    esbuildOptions.jsx = 'preserve';
-    esbuildOptions.jsxImportSource = 'solid-js';
-  },
+  esbuildPlugins: [
+    {
+      name: 'solid',
+      setup(build) {
+        build.onLoad({filter: /\.tsx$/}, async ({path}) => {
+          const {code, map} = transform(await readFile(path, 'utf8'), {
+            filename: path,
+            sourceMap: true,
+          });
+
+          // esbuild consumes inline source maps when it strips TypeScript.
+          const sourceMap = map
+            ? '\n//# sourceMappingURL=data:application/json;base64,' +
+              Buffer.from(map).toString('base64')
+            : '';
+          return {contents: code + sourceMap, loader: 'ts'};
+        });
+      },
+    },
+  ],
 }));

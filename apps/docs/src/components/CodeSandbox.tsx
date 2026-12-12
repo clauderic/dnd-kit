@@ -34,17 +34,17 @@ function getSolidInfraFiles(): SandpackFiles {
 </head>
 <body>
   <div id="app"></div>
-  <script src="src/index.js"><\/script>
+  <script src="index.ts"><\/script>
 </body>
 </html>`,
       hidden: true,
     },
     '/index.ts': {
-      code: 'import "./styles.css";\nimport {render} from "solid-js/web";\nimport App from "./App";\n\nrender(App, document.getElementById("app"));',
+      code: 'import "./styles.css";\nimport {render} from "@solidjs/web";\nimport App from "./App";\n\nrender(App, document.getElementById("app"));',
       hidden: true,
     },
     '/.babelrc': {
-      code: JSON.stringify({ presets: ['babel-preset-solid'] }, null, 2),
+      code: JSON.stringify({ plugins: ['@solidjs/babel-plugin'] }, null, 2),
       hidden: true,
     },
     '/tsconfig.json': {
@@ -52,7 +52,7 @@ function getSolidInfraFiles(): SandpackFiles {
         {
           compilerOptions: {
             jsx: 'preserve',
-            jsxImportSource: 'solid-js',
+            jsxImportSource: '@solidjs/web',
             noEmit: true,
           },
         },
@@ -159,8 +159,12 @@ export function CodeSandbox({
   let files = { ...inputFiles };
 
   if (isSolid) {
-    dependencies['solid-js'] = '^1.9.0';
-    dependencies['babel-preset-solid'] = 'latest';
+    dependencies['solid-js'] = '^2.0.3';
+    dependencies['@solidjs/web'] = '^2.0.3';
+    dependencies['@babel/core'] = '^7.23.3';
+    dependencies['@solidjs/babel-plugin'] = '^2.0.2';
+    // Sandpack resolves the Babel plugin's optional peer eagerly.
+    dependencies['@tsrx/core'] = '0.1.63';
     files = { ...getSolidInfraFiles(), ...files };
   }
 

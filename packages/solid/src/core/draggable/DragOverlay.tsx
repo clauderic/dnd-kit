@@ -1,19 +1,15 @@
 import {Feedback} from '@dnd-kit/dom';
-import {Show, createEffect, createMemo, createSignal, onCleanup} from 'solid-js';
-import {Dynamic} from 'solid-js/web';
+import {Show, createEffect, createSignal} from 'solid-js';
+import {dynamic, type JSX, type ValidComponent} from '@solidjs/web';
 
 import {DragDropContext} from '../context/context.ts';
 import {useDragDropManager} from '../hooks/useDragDropManager.ts';
 import {useDragOperation} from '../hooks/useDragOperation.ts';
 
-import type {DragDropManager, Draggable, Droppable, DropAnimation} from '@dnd-kit/dom';
-import type {JSX, ValidComponent} from 'solid-js';
+import type {DragDropManager, Draggable, DropAnimation} from '@dnd-kit/dom';
 import type {Data} from '@dnd-kit/abstract';
 
-export interface DragOverlayProps<
-  T extends Data,
-  U extends Draggable<T>,
-> {
+export interface DragOverlayProps<T extends Data, U extends Draggable<T>> {
   class?: string;
   children: JSX.Element | ((source: U) => JSX.Element);
   /**
@@ -35,7 +31,7 @@ export function DragOverlay<T extends Data, U extends Draggable<T>>(
 ) {
   const [element, setElement] = createSignal<HTMLElement>();
   const manager = useDragDropManager();
-  const patchedManager = createPatchedManager(() => manager);
+  const patchedManager = createPatchedManager(manager);
   const dragOperation = useDragOperation();
 
   const source = () => dragOperation.source() as U | null;
@@ -47,81 +43,80 @@ export function DragOverlay<T extends Data, U extends Draggable<T>>(
     return props.disabled ?? false;
   };
 
-  createEffect(() => {
-    if (!source()) {
+  createEffect(source, (source) => {
+    if (!source) {
       setElement(undefined);
     }
   });
 
-  createEffect(() => {
-    const _manager = manager;
+  createEffect(
+    () => ({
+      isDisabled: isDisabled(),
+      overlay: element(),
+      dropAnimation: props.dropAnimation,
+    }),
+    ({isDisabled, overlay, dropAnimation}) => {
+      if (!manager || isDisabled) return;
 
-    if (!_manager || isDisabled()) return;
+      const feedback = manager.plugins.find(
+        (plugin): plugin is Feedback => plugin instanceof Feedback
+      );
+      if (!feedback) return;
 
-    const feedback = _manager.plugins.find(
-      (plugin): plugin is Feedback => plugin instanceof Feedback
-    );
+      feedback.overlay = overlay;
+      feedback.dropAnimation = dropAnimation;
 
-    if (!feedback) return;
+      return () => {
+        feedback.overlay = undefined;
+        feedback.dropAnimation = undefined;
+      };
+    }
+  );
 
-    feedback.overlay = element();
-    feedback.dropAnimation = props.dropAnimation;
+  function renderChildren(source: U) {
+    const {children} = props;
+    return typeof children === 'function' ? children(source) : children;
+  }
 
-    onCleanup(() => {
-      feedback.overlay = undefined;
-      feedback.dropAnimation = undefined;
-    });
-  });
+  const Tag = dynamic(() => props.tag || 'div');
 
   return (
-    <DragDropContext.Provider value={patchedManager()}>
+    <DragDropContext value={patchedManager}>
       <Show when={!isDisabled() ? source() : undefined}>
         {(src) => (
-          <Dynamic
-            component={props.tag || 'div'}
+          <Tag
             class={props.class}
             style={props.style}
             data-dnd-overlay
             ref={setElement}
           >
-            {typeof props.children === 'function'
-              ? props.children(src() as unknown as U)
-              : props.children}
-          </Dynamic>
+            {renderChildren(src())}
+          </Tag>
         )}
       </Show>
-    </DragDropContext.Provider>
+    </DragDropContext>
   );
 }
 
-function createPatchedManager<
-  T extends Data,
-  U extends Draggable<T>,
-  V extends Droppable<T>,
-  W extends DragDropManager<T, U, V>,
->(manager: () => W | null) {
-  return createMemo(() => {
-    const _manager = manager();
+function createPatchedManager(manager: DragDropManager | null) {
+  if (!manager) return null;
 
-    if (!_manager) return null;
+  const patchedRegistry = new Proxy(manager.registry, {
+    get(target, property) {
+      if (property === 'register' || property === 'unregister') {
+        return noop;
+      }
+      return target[property as keyof typeof target];
+    },
+  });
 
-    const patchedRegistry = new Proxy(_manager.registry, {
-      get(target, property) {
-        if (property === 'register' || property === 'unregister') {
-          return noop;
-        }
-        return target[property as keyof typeof target];
-      },
-    });
-
-    return new Proxy(_manager, {
-      get(target, property) {
-        if (property === 'registry') {
-          return patchedRegistry;
-        }
-        return target[property as keyof typeof target];
-      },
-    });
+  return new Proxy(manager, {
+    get(target, property) {
+      if (property === 'registry') {
+        return patchedRegistry;
+      }
+      return target[property as keyof typeof target];
+    },
   });
 }
 

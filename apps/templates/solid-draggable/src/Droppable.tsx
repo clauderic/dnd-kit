@@ -1,6 +1,7 @@
+import type {ParentProps} from 'solid-js';
 import {useDroppable} from '@dnd-kit/solid';
 
-export function Droppable(props) {
+export function Droppable(props: ParentProps) {
   const {ref, isDropTarget} = useDroppable({id: 'droppable'});
 
   return (
