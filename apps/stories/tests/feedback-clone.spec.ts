@@ -131,6 +131,81 @@ for (const scenario of [
   });
 }
 
+for (const next of [
+  'none',
+  'initializing',
+  'completed',
+  'canceled',
+  'plugin removed',
+] as const) {
+  test(`only the last keyboard drop can restore focus (${next})`, async ({
+    page,
+  }) => {
+    await page.setContent(
+      '<!doctype html><button id="first">First</button><button id="second">Second</button>'
+    );
+    await page.addScriptTag({content: fixture});
+    const result = await page.evaluate(async (next) => {
+      const {DragDropManager, Draggable, Feedback} = window.feedbackFixture;
+      const manager = new DragDropManager({
+        plugins: [Feedback.configure({dropAnimation: () => {}})],
+        sensors: [],
+      });
+      const first = document.getElementById('first')!;
+      const second = document.getElementById('second')!;
+      const a = new Draggable({id: 'first', element: first}, manager);
+      const b = new Draggable({id: 'second', element: second}, manager);
+      a.register();
+      b.register();
+      const frame = () => new Promise(requestAnimationFrame);
+      const coordinates = {x: 10, y: 10};
+      try {
+        manager.actions.start({
+          source: a,
+          coordinates,
+          event: new KeyboardEvent('keydown', {code: 'Space'}),
+        });
+        await frame();
+        manager.actions.move({by: {x: 20, y: 0}});
+        await frame();
+        manager.actions.stop();
+
+        // Queue this callback before the asynchronous drop queues its focus frame.
+        await frame();
+        if (!manager.dragOperation.status.idle)
+          throw new Error('drop still active');
+        second.focus();
+        if (next === 'plugin removed') {
+          manager.registry.plugins.unregister(Feedback);
+        } else if (next !== 'none') {
+          if (next === 'initializing') {
+            manager.renderer = {rendering: new Promise<void>(() => {})};
+          }
+          manager.actions.start({source: b, coordinates});
+          if (next === 'canceled') manager.actions.stop({canceled: true});
+          if (next === 'completed') {
+            await manager.renderer.rendering;
+            manager.actions.stop();
+          }
+        }
+        await frame();
+        return {
+          focus: document.activeElement?.id,
+          status: manager.dragOperation.status.current,
+        };
+      } finally {
+        manager.destroy();
+        a.destroy();
+        b.destroy();
+      }
+    }, next);
+    expect(result.status).toBe(
+      next === 'initializing' ? 'initializing' : 'idle'
+    );
+    expect(result.focus).toBe(next === 'none' ? 'first' : 'second');
+  });
+}
+
 for (const fail of [false, true]) {
   test(
     fail

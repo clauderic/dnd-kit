@@ -60,6 +60,7 @@ export interface FeedbackOptions {
 }
 
 interface State {
+  focusOwner?: AbortController;
   current: {
     translate?: Coordinates;
   };
@@ -100,13 +101,12 @@ export class Feedback extends Plugin<DragDropManager, FeedbackOptions> {
 
     const unregisterStyles = styleInjector?.register(CSS_RULES);
 
-    if (unregisterStyles) {
-      const originalDestroy = this.destroy.bind(this);
-      this.destroy = () => {
-        unregisterStyles();
-        originalDestroy();
-      };
-    }
+    const originalDestroy = this.destroy.bind(this);
+    this.destroy = () => {
+      this.state.focusOwner = undefined;
+      unregisterStyles?.();
+      originalDestroy();
+    };
 
     this.registerEffect(this.#trackOverlayRoot.bind(this, styleInjector));
     this.registerEffect(this.#render);
@@ -127,13 +127,17 @@ export class Feedback extends Plugin<DragDropManager, FeedbackOptions> {
   #render() {
     const {state, manager, options} = this;
     const {dragOperation} = manager;
-    const {position, source, status} = dragOperation;
+    const {position, source, status, controller} = dragOperation;
 
     if (status.idle) {
       state.current = {};
       state.initial = {};
       return;
     }
+
+    // Idle clears the manager's controller. Invalidate a pending focus frame
+    // as soon as a different drag starts, even if it ends before that frame.
+    if (state.focusOwner !== controller) state.focusOwner = undefined;
 
     if (!source) return;
 
@@ -444,7 +448,8 @@ export class Feedback extends Plugin<DragDropManager, FeedbackOptions> {
     const id = manager.dragOperation.source?.id;
 
     const restoreFocus = () => {
-      if (!isKeyboardOperation || id == null || status.dragging) return;
+      if (!controller || state.focusOwner !== controller || id == null) return;
+      state.focusOwner = undefined;
 
       const draggable = manager.registry.draggables.get(id);
       const focusTarget = draggable?.handle ?? draggable?.element;
@@ -613,8 +618,9 @@ export class Feedback extends Plugin<DragDropManager, FeedbackOptions> {
           // A canceled animation or failed render must also release the source.
           const finish = () => {
             if (disposed) return;
+            if (isKeyboardOperation) state.focusOwner = controller;
             cleanup();
-            requestAnimationFrame(restoreFocus);
+            if (state.focusOwner) requestAnimationFrame(restoreFocus);
           };
           try {
             manager.renderer.rendering.then(animate).then(finish, finish);
