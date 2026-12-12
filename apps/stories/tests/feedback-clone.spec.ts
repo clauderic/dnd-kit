@@ -139,9 +139,9 @@ for (const change of [
   test(`clone feedback retains target geometry after ${change}`, async ({
     page,
   }) => {
-    await page.goto(
-      '/iframe.html?id=react-sortable-nested-collections--example&viewMode=story'
-    );
+    // This fixture supplies its own DOM. Keep it in view rather than appending
+    // its targets below the nested story, where collision measurement clips them.
+    await page.setContent('<!doctype html><html><body></body></html>');
     await page.addScriptTag({content: fixture});
     const result = await page.evaluate(async (change) => {
       const {
