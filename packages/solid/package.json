@@ -73,9 +73,7 @@
     "@solidjs/web": "^2.0.3"
   },
   "devDependencies": {
-    "@babel/core": "8",
-    "@babel/preset-typescript": "8",
-    "@solidjs/babel-plugin": "2.0.2",
+    "@solidjs/compiler": "2.0.4",
     "@solidjs/web": "^2.0.3",
     "solid-js": "^2.0.3",
     "tsup": "8.4.0",

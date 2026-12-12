@@ -1,16 +1,22 @@
-import {createEffect, createMemo, onCleanup, omit} from 'solid-js';
-import {DragDropManager, defaultPreset, resolveCustomizable} from '@dnd-kit/dom';
-import {isSortable} from '@dnd-kit/dom/sortable';
+import {createEffect, onCleanup, onSettled, untrack} from 'solid-js';
+import {
+  DragDropManager,
+  defaultPreset,
+  resolveCustomizable,
+} from '@dnd-kit/dom';
 
 import {DragDropContext} from './context.ts';
 import {useRenderer} from './renderer.ts';
-import {createSaveElementPosition} from '../../utilities/saveElementPosition.ts';
 
 import type {DragDropEventHandlers} from '@dnd-kit/abstract';
 import type {DragDropManagerInput, Draggable, Droppable} from '@dnd-kit/dom';
 import type {ParentProps} from 'solid-js';
 
-export type Events = DragDropEventHandlers<Draggable, Droppable, DragDropManager>;
+export type Events = DragDropEventHandlers<
+  Draggable,
+  Droppable,
+  DragDropManager
+>;
 
 export interface DragDropProviderProps
   extends DragDropManagerInput,
@@ -25,101 +31,74 @@ export interface DragDropProviderProps
 }
 
 export function DragDropProvider(props: DragDropProviderProps) {
-  const {savePosition, restorePosition, clearPosition} = createSaveElementPosition();
   const {renderer, trackRendering} = useRenderer();
-  // Strip `children` before forwarding props to `DragDropManager`. The manager
-  // constructor spreads its input (`{...input}`) which would otherwise invoke
-  // Solid's `children` getter and synthesize an orphan component subtree on
-  // every memo recomputation. See #2015.
-  const managerProps = omit(props, 'children');
-  const manager = createMemo(
-    () => props.manager ?? new DragDropManager(managerProps)
-  );
 
-  onCleanup(() => {
-    if (!props.manager) {
-      manager().destroy();
-    }
-  });
+  // Context captures its value once. Keep the same manager for the lifetime of
+  // this provider, and never spread props (which would render children twice).
+  const provided = untrack(() => props.manager);
+  const manager =
+    provided ??
+    untrack(
+      () =>
+        new DragDropManager({
+          plugins: props.plugins,
+          sensors: props.sensors,
+          modifiers: props.modifiers,
+          renderer,
+        })
+    );
+
+  if (!provided) {
+    onCleanup(() => manager.destroy());
+  }
 
   createEffect(
     () => ({
-      manager: manager(),
-      plugins: props.plugins,
-      sensors: props.sensors,
-      modifiers: props.modifiers,
+      plugins: resolveCustomizable(props.plugins, defaultPreset.plugins),
+      sensors: resolveCustomizable(props.sensors, defaultPreset.sensors),
+      modifiers: resolveCustomizable(props.modifiers, defaultPreset.modifiers),
     }),
-    ({manager, plugins, sensors, modifiers}) => {
-      manager.renderer = renderer;
-      manager.plugins = resolveCustomizable(plugins, defaultPreset.plugins);
-      manager.sensors = resolveCustomizable(sensors, defaultPreset.sensors);
-      manager.modifiers = resolveCustomizable(
-        modifiers,
-        defaultPreset.modifiers
-      );
+    ({plugins, sensors, modifiers}) => {
+      manager.plugins = plugins;
+      manager.sensors = sensors;
+      manager.modifiers = modifiers;
     }
   );
 
-  createEffect(
-    () => manager().monitor,
-    (monitor) => {
-      const disposers: (() => void)[] = [];
+  onSettled(() => {
+    const {monitor, renderer: previousRenderer} = manager;
+    manager.renderer = renderer;
 
-      disposers.push(
-        monitor.addEventListener('beforedragstart', (event, manager) => {
-          if (isSortable(event.operation.source)) {
-            savePosition(event.operation.source);
-          }
+    const disposers = [
+      monitor.addEventListener('beforedragstart', (event, manager) => {
+        const callback = props.onBeforeDragStart;
+        if (callback) trackRendering(() => callback(event, manager));
+      }),
+      monitor.addEventListener('dragstart', (event, manager) => {
+        props.onDragStart?.(event, manager);
+      }),
+      monitor.addEventListener('dragover', (event, manager) => {
+        const callback = props.onDragOver;
+        if (callback) trackRendering(() => callback(event, manager));
+      }),
+      monitor.addEventListener('dragmove', (event, manager) => {
+        const callback = props.onDragMove;
+        if (callback) trackRendering(() => callback(event, manager));
+      }),
+      monitor.addEventListener('dragend', (event, manager) => {
+        const callback = props.onDragEnd;
+        if (callback) trackRendering(() => callback(event, manager));
+      }),
+      monitor.addEventListener('collision', (event, manager) => {
+        props.onCollision?.(event, manager);
+      }),
+    ];
 
-          const callback = props.onBeforeDragStart;
-          if (callback) {
-            trackRendering(() => callback(event, manager));
-          }
-        }),
-        monitor.addEventListener('dragstart', (event, manager) => {
-          props.onDragStart?.(event, manager);
-        }),
-        monitor.addEventListener('dragover', (event, manager) => {
-          const callback = props.onDragOver;
-          if (callback) {
-            trackRendering(() => callback(event, manager));
+    return () => {
+      disposers.forEach((dispose) => dispose());
+      if (manager.renderer === renderer) manager.renderer = previousRenderer;
+    };
+  });
 
-            // Update saved position to match what Solid just rendered.
-            if (isSortable(event.operation.source)) {
-              const source = event.operation.source;
-
-              queueMicrotask(() => savePosition(source));
-            }
-          }
-        }),
-        monitor.addEventListener('dragmove', (event, manager) => {
-          const callback = props.onDragMove;
-          if (callback) {
-            trackRendering(() => callback(event, manager));
-          }
-        }),
-        monitor.addEventListener('dragend', (event, manager) => {
-          if (isSortable(event.operation.source)) {
-            restorePosition(event.operation.source!.element!);
-          }
-
-          const callback = props.onDragEnd;
-          if (callback) {
-            trackRendering(() => callback(event, manager));
-          }
-
-          clearPosition();
-        }),
-        monitor.addEventListener('collision', (event, manager) => {
-          props.onCollision?.(event, manager);
-        })
-      );
-
-      return () => disposers.forEach((cleanup) => cleanup());
-    }
-  );
-
-  return (
-    <DragDropContext value={manager()}>{props.children}</DragDropContext>
-  );
+  return <DragDropContext value={manager}>{props.children}</DragDropContext>;
 }

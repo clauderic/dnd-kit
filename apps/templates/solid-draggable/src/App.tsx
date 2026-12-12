@@ -9,7 +9,7 @@ function Draggable() {
 }
 
 export default function App() {
-  const [parent, setParent] = createSignal(undefined);
+  const [parent, setParent] = createSignal<string | number>();
   return (
     <DragDropProvider
       onDragEnd={(event) => {

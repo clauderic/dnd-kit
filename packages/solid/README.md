@@ -7,13 +7,15 @@ The SolidJS adapter for **@dnd-kit** — a lightweight, performant, and extensib
 ## Installation
 
 ```bash
-npm install @dnd-kit/solid
+npm install @dnd-kit/solid solid-js@^2.0.3 @solidjs/web@^2.0.3
 ```
+
+This adapter targets Solid 2. Set `jsxImportSource` to `"@solidjs/web"` in your TypeScript configuration and import `render` from `@solidjs/web`. See the [Solid setup guide](https://docs.solidjs.com/getting-started/manual-setup/) for compiler options. Solid 1 projects can continue using `@dnd-kit/solid@0.5`.
 
 ## Quick start
 
 ```tsx
-import {createSignal} from 'solid-js';
+import {createSignal, type ParentProps} from 'solid-js';
 import {DragDropProvider, useDraggable, useDroppable} from '@dnd-kit/solid';
 
 function Draggable() {
@@ -21,13 +23,13 @@ function Draggable() {
   return <button ref={ref}>Drag me</button>;
 }
 
-function Droppable(props) {
+function Droppable(props: ParentProps) {
   const {ref} = useDroppable({id: 'droppable'});
   return <div ref={ref}>{props.children}</div>;
 }
 
 function App() {
-  const [parent, setParent] = createSignal(null);
+  const [parent, setParent] = createSignal<string | number | null>(null);
 
   return (
     <DragDropProvider

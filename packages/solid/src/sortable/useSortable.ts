@@ -15,17 +15,13 @@ export interface UseSortableInput<T extends Data = Data>
   target?: Element;
 }
 
-export function useSortable<T extends Data = Data>(
-  input: UseSortableInput<T>
-) {
-  const transition = resolveSortableTransition(input.transition);
-
+export function useSortable<T extends Data = Data>(input: UseSortableInput<T>) {
   const sortable = useInstance((manager) => {
     return new Sortable(
       {
         ...input,
         register: false,
-        transition,
+        transition: resolveSortableTransition(input.transition),
         element: input.element,
         handle: input.handle,
         target: input.target,
@@ -35,19 +31,17 @@ export function useSortable<T extends Data = Data>(
   });
   const trackedSortable = useDeepSignal(() => sortable);
 
-  const [element, setElement] = createSignal<Element | undefined>(
-    input.element
-  );
-  const [handle, setHandle] = createSignal<Element | undefined>(input.handle);
-  const [source, setSource] = createSignal<Element | undefined>(input.source);
-  const [target, setTarget] = createSignal<Element | undefined>(input.target);
+  const [element, setElement] = createSignal(() => input.element);
+  const [handle, setHandle] = createSignal(() => input.handle);
+  const [source, setSource] = createSignal(() => input.source);
+  const [target, setTarget] = createSignal(() => input.target);
 
   createEffect(
     () => ({
-      el: element(),
-      h: handle(),
-      s: source(),
-      t: target(),
+      element: element(),
+      handle: handle(),
+      source: source(),
+      target: target(),
       id: input.id,
       disabled: input.disabled,
       alignment: input.alignment,
@@ -61,47 +55,24 @@ export function useSortable<T extends Data = Data>(
       collisionDetector: input.collisionDetector,
       data: input.data,
     }),
-    ({
-      el,
-      h,
-      s,
-      t,
-      id,
-      disabled,
-      alignment,
-      plugins,
-      modifiers,
-      sensors,
-      accept,
-      type,
-      collisionPriority,
-      transition,
-      collisionDetector,
-      data,
-    }) => {
-      if (el) sortable.element = el;
-      if (h) sortable.handle = h;
-      if (s) sortable.source = s;
-      if (t) sortable.target = t;
+    (next) => {
+      sortable.element = next.element;
+      sortable.handle = next.handle;
+      sortable.source = next.source ?? next.element;
+      sortable.target = next.target ?? next.element;
 
-      sortable.id = id;
-      sortable.disabled = disabled ?? false;
-      sortable.alignment = alignment;
-      sortable.plugins = plugins;
-      sortable.modifiers = modifiers;
-      sortable.sensors = sensors;
-      sortable.accept = accept;
-      sortable.type = type;
-      sortable.collisionPriority = collisionPriority;
-      sortable.transition = resolveSortableTransition(transition);
-
-      if (collisionDetector) {
-        sortable.collisionDetector = collisionDetector;
-      }
-
-      if (data) {
-        sortable.data = data;
-      }
+      sortable.id = next.id;
+      sortable.disabled = next.disabled ?? false;
+      sortable.alignment = next.alignment;
+      sortable.plugins = next.plugins;
+      sortable.modifiers = next.modifiers;
+      sortable.sensors = next.sensors;
+      sortable.accept = next.accept;
+      sortable.type = next.type;
+      sortable.collisionPriority = next.collisionPriority;
+      sortable.transition = resolveSortableTransition(next.transition);
+      sortable.collisionDetector = next.collisionDetector;
+      if (next.data) sortable.data = next.data;
     }
   );
 

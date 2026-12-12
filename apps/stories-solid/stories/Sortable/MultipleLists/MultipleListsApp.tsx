@@ -2,7 +2,12 @@ import {createSignal, For} from 'solid-js';
 import {CollisionPriority} from '@dnd-kit/abstract';
 import {DragDropProvider} from '@dnd-kit/solid';
 import {useSortable} from '@dnd-kit/solid/sortable';
-import {defaultPreset, PointerSensor, KeyboardSensor} from '@dnd-kit/dom';
+import {
+  defaultPreset,
+  Feedback,
+  PointerSensor,
+  KeyboardSensor,
+} from '@dnd-kit/dom';
 import {move} from '@dnd-kit/helpers';
 
 function createRange(length: number) {
@@ -43,7 +48,10 @@ function SortableItem(props: {id: string; column: string; index: number}) {
     },
     accept: 'item',
     type: 'item',
-    feedback: 'clone',
+    plugins: (defaults) => [
+      ...defaults,
+      Feedback.configure({feedback: 'clone'}),
+    ],
   });
 
   return (
@@ -95,15 +103,15 @@ function SortableColumn(props: {id: string; index: number; rows: string[]}) {
 }
 
 export default function App() {
-  const [items, setItems] = createSignal<Record<string, string[]>>({
+  const initialItems: Record<string, string[]> = {
     A: createRange(ITEM_COUNT).map((id) => `A${id}`),
     B: createRange(ITEM_COUNT).map((id) => `B${id}`),
     C: createRange(ITEM_COUNT).map((id) => `C${id}`),
     D: [],
-  });
-
-  const columns = Object.keys(items());
-  let snapshot = structuredClone(items());
+  };
+  const [items, setItems] = createSignal(initialItems);
+  const columns = Object.keys(initialItems);
+  let snapshot = initialItems;
 
   return (
     <DragDropProvider

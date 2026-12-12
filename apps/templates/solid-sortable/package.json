@@ -10,10 +10,11 @@
   "dependencies": {
     "@dnd-kit/solid": "beta",
     "@dnd-kit/helpers": "beta",
-    "solid-js": "^1.9.0"
+    "@solidjs/web": "^2.0.3",
+    "solid-js": "^2.0.3"
   },
   "devDependencies": {
-    "vite": "^6.0.0",
-    "vite-plugin-solid": "^2.10.0"
+    "@solidjs/vite-plugin": "^3.0.1",
+    "vite": "^8.0.0"
   }
 }

@@ -45,8 +45,8 @@ export function useDragDropMonitor<
   const manager = useDragDropManager();
 
   createEffect(
-    () => ({manager: manager, handlers: Object.entries(handlers)}),
-    ({manager, handlers}) => {
+    () => Object.entries(handlers),
+    (entries) => {
       if (!manager) {
         if (process.env.NODE_ENV !== 'production') {
           console.warn(
@@ -57,7 +57,7 @@ export function useDragDropMonitor<
         return;
       }
 
-      const cleanupFns = handlers.reduce<CleanupFunction[]>(
+      const cleanupFns = entries.reduce<CleanupFunction[]>(
         (acc, [handlerName, handler]) => {
           if (handler) {
             const eventName = handlerName

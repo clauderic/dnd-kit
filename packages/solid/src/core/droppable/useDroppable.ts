@@ -27,35 +27,31 @@ export function useDroppable<T extends Data = Data>(
   );
   const trackedDroppable = useDeepSignal(() => droppable);
 
-  const [element, setElement] = createSignal<Element | undefined>(
-    input.element
-  );
+  const [element, setElement] = createSignal(() => input.element);
 
   createEffect(
     () => ({
-      el: element(),
+      element: element(),
       id: input.id,
       accept: input.accept,
       type: input.type,
       disabled: input.disabled,
+      collisionPriority: input.collisionPriority,
       collisionDetector: input.collisionDetector,
       data: input.data,
     }),
-    ({el, id, accept, type, disabled, collisionDetector, data}) => {
-      if (el) droppable.element = el;
+    (next) => {
+      droppable.element = next.element;
 
-      droppable.id = id;
-      droppable.accept = accept;
-      droppable.type = type;
-      droppable.disabled = disabled ?? false;
-
-      if (collisionDetector) {
-        droppable.collisionDetector = collisionDetector;
+      droppable.id = next.id;
+      droppable.accept = next.accept;
+      droppable.type = next.type;
+      droppable.disabled = next.disabled ?? false;
+      droppable.collisionPriority = next.collisionPriority;
+      if (next.collisionDetector) {
+        droppable.collisionDetector = next.collisionDetector;
       }
-
-      if (data) {
-        droppable.data = data;
-      }
+      if (next.data) droppable.data = next.data;
     }
   );
 

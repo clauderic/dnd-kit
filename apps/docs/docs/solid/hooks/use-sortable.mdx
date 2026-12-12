@@ -37,7 +37,7 @@ import {createSignal, For} from 'solid-js';
 import {DragDropProvider} from '@dnd-kit/solid';
 import {useSortable, isSortable} from '@dnd-kit/solid/sortable';
 
-function SortableItem(props) {
+function SortableItem(props: {id: number; index: number}) {
   const {ref} = useSortable({
     get id() { return props.id; },
     get index() { return props.index; },
@@ -200,7 +200,7 @@ import {useSortable} from '@dnd-kit/solid/sortable';
 import {move} from '@dnd-kit/helpers';
 import './styles.css';
 
-function SortableItem(props) {
+function SortableItem(props: {id: number; index: number}) {
   const {ref} = useSortable({
     get id() { return props.id; },
     get index() { return props.index; },
