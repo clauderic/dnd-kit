@@ -267,3 +267,116 @@ for (const phase of ['beforedragstart', 'dragstart', 'pending'] as const) {
     expect(result).toBe(phase === 'pending' ? 'dragging' : 'idle');
   });
 }
+
+test('aborted keyboard startup leaves a replacement keyboard drag in control', async ({
+  page,
+}) => {
+  const result = await page.evaluate(async () => {
+    const {
+      sensorManager: manager,
+      sensorFixture: {Draggable, AutoScroller},
+    } = window;
+    const autoScroller = manager.registry.register(AutoScroller);
+    const element = document.createElement('button');
+    document.body.append(element);
+    new Draggable({id: 'replacement', element}, manager).register();
+    const start = (target: Element) =>
+      target.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: ' ',
+          bubbles: true,
+          cancelable: true,
+        })
+      );
+    const detach = manager.monitor.addEventListener('beforedragstart', () => {
+      detach();
+      manager.dragOperation.controller!.abort();
+      start(element);
+    });
+
+    start(document.querySelector('div')!);
+    await new Promise(requestAnimationFrame);
+    const id = manager.dragOperation.source?.id;
+    const disabled = autoScroller.disabled;
+    element.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Escape',
+        bubbles: true,
+        cancelable: true,
+      })
+    );
+    await new Promise(requestAnimationFrame);
+    return {
+      id,
+      disabled,
+      idle: manager.dragOperation.status.idle,
+      restored: !autoScroller.disabled,
+    };
+  });
+  expect(result).toEqual({
+    id: 'replacement',
+    disabled: true,
+    idle: true,
+    restored: true,
+  });
+});
+
+test('keyboard release keeps automatic scrolling disabled through the last accepted scroll', async ({
+  page,
+}) => {
+  const result = await page.evaluate(async () => {
+    const {
+      sensorManager: manager,
+      sensorFixture: {AutoScroller, Feedback},
+    } = window;
+    const autoScroller = manager.registry.register(AutoScroller);
+    manager.registry.register(Feedback, {
+      dropAnimation: null,
+      keyboardTransition: null,
+    });
+    const element = document.querySelector('div')!;
+    const container = document.createElement('section');
+    container.style.cssText = 'overflow: auto; width: 200px; height: 100px';
+    const spacer = document.createElement('div');
+    spacer.style.height = '500px';
+    document.body.append(container);
+    container.append(element, spacer);
+    const press = (key: string) =>
+      element.dispatchEvent(
+        new KeyboardEvent('keydown', {key, bubbles: true, cancelable: true})
+      );
+    const frame = () => new Promise(requestAnimationFrame);
+    const ends: number[] = [];
+    manager.monitor.addEventListener('dragend', () =>
+      ends.push(container.scrollTop)
+    );
+
+    press(' ');
+    await frame();
+    // Move the center from 50px to 90px and unlock downward auto-scrolling.
+    for (let i = 0; i < 4; i++) {
+      press('ArrowDown');
+      await frame();
+    }
+    // At half depth into the scroll zone, the 10px keyboard command scrolls
+    // 125px. Re-enabling auto-scroll here replaces it with a single 12.5px step.
+    press('ArrowDown');
+    press('Enter');
+    const draining = autoScroller.disabled;
+    press('Enter');
+    await frame();
+    await frame();
+    return {
+      draining,
+      ends,
+      idle: manager.dragOperation.status.idle,
+      restored: !autoScroller.disabled,
+    };
+  });
+  expect(result).toEqual({
+    draining: true,
+    ends: [125],
+    idle: true,
+    restored: true,
+  });
+});

@@ -171,15 +171,12 @@ export class KeyboardSensor extends Sensor<
       source,
     });
 
-    if (controller.signal.aborted) return this.cleanup();
-
-    controller.signal.addEventListener('abort', () => this.cleanup(), {
-      once: true,
-    });
-    this.sideEffects();
+    // A synchronous rollback may already have started a replacement drag.
+    // This activation has not installed any listeners to clean up yet.
+    if (controller.signal.aborted) return;
 
     const sourceDocument = getDocument(element);
-    const listeners = [
+    this.#cleanupFunctions.push(
       this.listeners.bind(sourceDocument, [
         {
           type: 'keydown',
@@ -188,9 +185,13 @@ export class KeyboardSensor extends Sensor<
           options: {capture: true},
         },
       ]),
-    ];
-
-    this.#cleanupFunctions.push(...listeners);
+      this.listeners.bind(controller.signal, {
+        type: 'abort',
+        listener: () => this.cleanup(),
+        options: {once: true},
+      })
+    );
+    this.sideEffects();
   }
 
   protected handleKeyDown(
@@ -222,12 +223,9 @@ export class KeyboardSensor extends Sensor<
   }
 
   protected handleEnd(event: Event, canceled: boolean) {
-    this.manager.actions.stop({
-      event,
-      canceled,
-    });
-
-    this.cleanup();
+    // Keep auto-scrolling disabled until abort signals that the last accepted
+    // keyboard scroll has finished or the drag has been canceled.
+    this.manager.actions.stop({event, canceled});
   }
 
   protected handleMove(
@@ -279,11 +277,8 @@ export class KeyboardSensor extends Sensor<
     const autoScroller = this.manager.registry.plugins.get(AutoScroller as any);
 
     if (autoScroller?.disabled === false) {
+      this.#cleanupFunctions.push(() => autoScroller.enable());
       autoScroller.disable();
-
-      this.#cleanupFunctions.push(() => {
-        autoScroller.enable();
-      });
     }
   }
 
