@@ -4,7 +4,7 @@ import {
   descriptor,
 } from '@dnd-kit/abstract';
 import type {Data, DraggableInput} from '@dnd-kit/abstract';
-import {reactive} from '@dnd-kit/state';
+import {signal, type Signal} from '@dnd-kit/state';
 
 import type {DragDropManager} from '../../manager/index.ts';
 import type {Sensors} from '../../sensors/types.ts';
@@ -15,17 +15,22 @@ export interface Input<T extends Data = Data> extends DraggableInput<T> {
   sensors?: Sensors;
 }
 
+// Instance-private fields would make the exported class nominal and reject
+// compatible adapters built on AbstractDraggable.
+const elements = new WeakMap<
+  Draggable,
+  {
+    element: Signal<Element | undefined>;
+    handle: Signal<Element | undefined>;
+  }
+>();
+
 export class Draggable<T extends Data = Data> extends AbstractDraggable<
   T,
   DragDropManager
 > {
   constructor(
-    {
-      element,
-      effects = () => [],
-      handle,
-      ...input
-    }: Input<T>,
+    {element, effects = () => [], handle, ...input}: Input<T>,
     manager: DragDropManager | undefined
   ) {
     super(
@@ -62,13 +67,30 @@ export class Draggable<T extends Data = Data> extends AbstractDraggable<
       manager
     );
 
+    elements.set(this, {element: signal<Element>(), handle: signal<Element>()});
     this.element = element;
     this.handle = handle;
   }
 
-  @reactive
-  public accessor handle: Element | undefined;
+  public get handle() {
+    return elements.get(this)!.handle.value;
+  }
 
-  @reactive
-  public accessor element: Element | undefined;
+  public set handle(value: Element | undefined) {
+    elements.get(this)!.handle.value = value;
+  }
+
+  public get element() {
+    return elements.get(this)!.element.value;
+  }
+
+  public set element(value: Element | undefined) {
+    elements.get(this)!.element.value = value;
+  }
 }
+
+// Keep the published accessors enumerable for snapshots.
+Object.defineProperties(Draggable.prototype, {
+  handle: {enumerable: true},
+  element: {enumerable: true},
+});

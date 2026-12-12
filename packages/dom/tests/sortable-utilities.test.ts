@@ -1,7 +1,17 @@
 import {describe, expect, it} from 'bun:test';
 
-import {DragDropManager} from '@dnd-kit/abstract';
-import {Draggable, Droppable} from '@dnd-kit/dom';
+import {
+  DragDropManager,
+  Draggable as AbstractDraggable,
+  type Data,
+} from '@dnd-kit/abstract';
+import {
+  Draggable,
+  Droppable,
+  Feedback,
+  Scroller,
+  type DragDropManager as DOMManager,
+} from '@dnd-kit/dom';
 import {batch, effect, snapshot} from '@dnd-kit/state';
 import {
   Sortable,
@@ -50,6 +60,32 @@ function mockOperation(source: Draggable | null, target: Droppable | null) {
   manager.destroy();
   return {...operation, source, target};
 }
+
+it('accepts DOM adapters built on the abstract draggable', () => {
+  class Adapter extends AbstractDraggable<Data, DOMManager> {
+    element: Element | undefined;
+    handle: Element | undefined;
+  }
+
+  const source: Draggable = new Adapter({id: 'adapter'}, undefined);
+  expect(isSortable(source)).toBe(false);
+  source.destroy();
+});
+
+it('keeps the published DOM accessors enumerable and writable', () => {
+  for (const [prototype, key] of [
+    [Draggable.prototype, 'element'],
+    [Draggable.prototype, 'handle'],
+    [Droppable.prototype, 'proxy'],
+    [Feedback.prototype, 'overlay'],
+    [Scroller.prototype, 'autoScrolling'],
+  ] as const) {
+    const descriptor = Object.getOwnPropertyDescriptor(prototype, key);
+    expect(descriptor).toMatchObject({enumerable: true, configurable: true});
+    expect(typeof descriptor?.get).toBe('function');
+    expect(typeof descriptor?.set).toBe('function');
+  }
+});
 
 it('keeps sortable group and index enumerable and reactive', () => {
   const sortable = createSortable({index: 1, group: 'a'});

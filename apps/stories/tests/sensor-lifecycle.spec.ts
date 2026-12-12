@@ -80,6 +80,45 @@ test.afterEach(async ({page}) => {
   await page.evaluate(() => window.sensorManager?.destroy());
 });
 
+test('keeps styles in sync when the source moves between shadow roots', async ({
+  page,
+}) => {
+  const result = await page.evaluate(async () => {
+    const {
+      sensorManager: manager,
+      sensorFixture: {StyleInjector},
+    } = window;
+    const styles = manager.registry.plugins.get(StyleInjector)!;
+    const unregister = styles.register(':host { color: red; }');
+    const host = document.createElement('section');
+    const extra = document.createElement('section');
+    document.body.append(host, extra);
+    const root = host.attachShadow({mode: 'open'});
+    const other = extra.attachShadow({mode: 'open'});
+    const source = manager.registry.draggables.get('card')!;
+    manager.actions.start({source, coordinates: {x: 10, y: 10}});
+    await new Promise(requestAnimationFrame);
+    source.element = root.appendChild(document.createElement('button'));
+    const [sheet] = root.adoptedStyleSheets;
+    source.element = root.appendChild(document.createElement('button'));
+    const retained = !!sheet && sheet === root.adoptedStyleSheets[0];
+    const remove = styles.addRoot(other);
+    const added = other.adoptedStyleSheets.length;
+    remove();
+    const removed = other.adoptedStyleSheets.length;
+    manager.actions.stop({canceled: true});
+    await new Promise(requestAnimationFrame);
+    unregister();
+    return {
+      retained,
+      added,
+      removed,
+      remaining: root.adoptedStyleSheets.length,
+    };
+  });
+  expect(result).toEqual({retained: true, added: 1, removed: 0, remaining: 0});
+});
+
 for (const timing of ['before', 'after'] as const) {
   test(`pointerup ${timing} the frame delivers the last queued move once`, async ({
     page,

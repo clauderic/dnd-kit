@@ -1,5 +1,5 @@
 import {CorePlugin} from '@dnd-kit/abstract';
-import {computed, deepEqual, reactive} from '@dnd-kit/state';
+import {computed, deepEqual, signal} from '@dnd-kit/state';
 import {
   canScroll,
   detectScrollIntent,
@@ -27,8 +27,15 @@ export class Scroller extends CorePlugin<DragDropManager> {
 
   private scrollIntentTracker: ScrollIntentTracker;
 
-  @reactive
-  public accessor autoScrolling = false;
+  #autoScrolling = signal(false);
+
+  public get autoScrolling() {
+    return this.#autoScrolling.value;
+  }
+
+  public set autoScrolling(value: boolean) {
+    this.#autoScrolling.value = value;
+  }
 
   constructor(manager: DragDropManager) {
     super(manager);
@@ -256,6 +263,8 @@ export class Scroller extends CorePlugin<DragDropManager> {
     return false;
   };
 }
+
+Object.defineProperty(Scroller.prototype, 'autoScrolling', {enumerable: true});
 
 function getScrollIntent(value: number) {
   if (value > 0) {

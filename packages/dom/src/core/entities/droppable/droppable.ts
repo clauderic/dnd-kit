@@ -6,7 +6,7 @@ import type {
 } from '@dnd-kit/abstract';
 import {defaultCollisionDetection} from '@dnd-kit/collision';
 import type {CollisionDetector} from '@dnd-kit/collision';
-import {reactive, signal, untracked} from '@dnd-kit/state';
+import {signal, untracked} from '@dnd-kit/state';
 import type {BoundingRectangle, Shape} from '@dnd-kit/geometry';
 import {
   DOMRectangle,
@@ -112,18 +112,24 @@ export class Droppable<T extends Data = Data> extends AbstractDroppable<
     this.refreshShape = () => updateShape();
   }
 
-  @reactive
-  accessor #element: Element | undefined;
+  #element = signal<Element>();
 
-  @reactive
-  public accessor proxy: Element | undefined;
+  #proxy = signal<Element>();
+
+  public get proxy() {
+    return this.#proxy.value;
+  }
+
+  public set proxy(value: Element | undefined) {
+    this.#proxy.value = value;
+  }
 
   set element(element: Element | undefined) {
-    this.#element = element;
+    this.#element.value = element;
   }
 
   get element() {
-    return this.proxy ?? this.#element;
+    return this.proxy ?? this.#element.value;
   }
 
   public override accepts(draggable: AbstractDraggable): boolean {
@@ -143,13 +149,15 @@ export class Droppable<T extends Data = Data> extends AbstractDroppable<
     return ![source, placeholder].some(
       (root) =>
         root &&
-        (isStrictDescendant(root, this.#element) ||
+        (isStrictDescendant(root, this.#element.value) ||
           isStrictDescendant(root, this.proxy))
     );
   }
 
   public refreshShape: () => Shape | undefined;
 }
+
+Object.defineProperty(Droppable.prototype, 'proxy', {enumerable: true});
 
 function isStrictDescendant(root: Element, element: Element | undefined) {
   if (!element || element === root) return false;

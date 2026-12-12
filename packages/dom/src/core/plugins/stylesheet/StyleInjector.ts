@@ -1,5 +1,5 @@
 import {CorePlugin, configurator} from '@dnd-kit/abstract';
-import {derived, reactive, untracked} from '@dnd-kit/state';
+import {computed, signal, untracked} from '@dnd-kit/state';
 import {getRoot, isDocument, isShadowRoot} from '@dnd-kit/dom/utilities';
 
 import type {DragDropManager} from '../../manager/index.ts';
@@ -26,8 +26,15 @@ export class StyleInjector extends CorePlugin<
 > {
   #registeredRules = new Set<string>();
 
-  @reactive
-  private accessor additionalRoots = new Set<Document | ShadowRoot>();
+  #additionalRoots = signal(new Set<Document | ShadowRoot>());
+
+  private get additionalRoots() {
+    return this.#additionalRoots.value;
+  }
+
+  private set additionalRoots(roots: Set<Document | ShadowRoot>) {
+    this.#additionalRoots.value = roots;
+  }
 
   constructor(manager: DragDropManager, options?: StyleInjectorOptions) {
     super(manager, options);
@@ -70,19 +77,22 @@ export class StyleInjector extends CorePlugin<
     };
   }
 
-  @derived
+  // Moving between elements in the same root should not reinject styles.
+  #sourceRoot = computed(() =>
+    getRoot(this.manager.dragOperation.source?.element ?? null)
+  );
+  #targetRoot = computed(() =>
+    getRoot(this.manager.dragOperation.target?.element ?? null)
+  );
+
   private get sourceRoot() {
-    const {source} = this.manager.dragOperation;
-    return getRoot(source?.element ?? null);
+    return this.#sourceRoot.value;
   }
 
-  @derived
   private get targetRoot() {
-    const {target} = this.manager.dragOperation;
-    return getRoot(target?.element ?? null);
+    return this.#targetRoot.value;
   }
 
-  @derived
   private get roots(): Set<Document | ShadowRoot> {
     const {status} = this.manager.dragOperation;
 
@@ -211,8 +221,7 @@ export class StyleInjector extends CorePlugin<
   ): StyleRegistration | null {
     if (
       !(
-        'adoptedStyleSheets' in root &&
-        Array.isArray(root.adoptedStyleSheets)
+        'adoptedStyleSheets' in root && Array.isArray(root.adoptedStyleSheets)
       ) &&
       process.env.NODE_ENV !== 'production'
     ) {
@@ -259,3 +268,7 @@ export class StyleInjector extends CorePlugin<
 
   static configure = configurator(StyleInjector);
 }
+
+Object.defineProperty(StyleInjector.prototype, 'additionalRoots', {
+  enumerable: true,
+});

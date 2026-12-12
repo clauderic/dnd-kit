@@ -1,4 +1,4 @@
-import {effects, reactive, untracked} from '@dnd-kit/state';
+import {effects, signal, untracked} from '@dnd-kit/state';
 import {configurator, Plugin} from '@dnd-kit/abstract';
 import {
   DOMRectangle,
@@ -74,8 +74,15 @@ interface State {
 }
 
 export class Feedback extends Plugin<DragDropManager, FeedbackOptions> {
-  @reactive
-  public accessor overlay: Element | undefined;
+  #overlay = signal<Element>();
+
+  public get overlay() {
+    return this.#overlay.value;
+  }
+
+  public set overlay(element: Element | undefined) {
+    this.#overlay.value = element;
+  }
 
   /**
    * Override the drop animation configuration for this Feedback instance.
@@ -647,3 +654,5 @@ export class Feedback extends Plugin<DragDropManager, FeedbackOptions> {
 
   static configure = configurator(Feedback);
 }
+
+Object.defineProperty(Feedback.prototype, 'overlay', {enumerable: true});
