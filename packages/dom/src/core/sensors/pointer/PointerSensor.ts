@@ -153,14 +153,19 @@ export class PointerSensor extends Sensor<
         }
       }
 
+      const unpatchWindows: CleanupFunction[] = [];
+
       for (const target of targets) {
         if (!target) continue;
 
-        patchWindow(target.ownerDocument.defaultView);
+        unpatchWindows.push(patchWindow(target.ownerDocument.defaultView));
         target.addEventListener('pointerdown', listener, {signal});
       }
 
-      return () => controller.abort();
+      return () => {
+        controller.abort();
+        unpatchWindows.forEach((unpatchWindow) => unpatchWindow());
+      };
     });
 
     return unbind;
@@ -464,16 +469,40 @@ function preventDefault(event: Event) {
 
 function noop() {}
 
-const windows = new WeakSet<Window>();
+const windows = new WeakMap<Window, number>();
 
-function patchWindow(window: Window | null) {
-  if (!window || windows.has(window)) {
-    return;
+function patchWindow(window: Window | null): CleanupFunction {
+  if (!window) {
+    return () => {};
   }
 
-  window.addEventListener('touchmove', noop, {
-    capture: false,
-    passive: false,
-  });
-  windows.add(window);
+  const count = windows.get(window) ?? 0;
+
+  if (count === 0) {
+    window.addEventListener('touchmove', noop, {
+      capture: false,
+      passive: false,
+    });
+  }
+
+  windows.set(window, count + 1);
+
+  let released = false;
+
+  return () => {
+    if (released) {
+      return;
+    }
+
+    released = true;
+
+    const currentCount = windows.get(window) ?? 0;
+
+    if (currentCount <= 1) {
+      windows.delete(window);
+      window.removeEventListener('touchmove', noop, {capture: false});
+    } else {
+      windows.set(window, currentCount - 1);
+    }
+  };
 }
