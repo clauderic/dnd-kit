@@ -95,8 +95,7 @@ export function actionState(manager: DragDropManager<any, any>) {
   return state;
 }
 
-type Result = {error: unknown} | undefined;
-const dispatches = new WeakMap<object, Promise<Result>[]>();
+const dispatches = new WeakMap<object, Promise<unknown>[]>();
 
 /** Record returned work only while an action is dispatching its own event. */
 export function recordCompletion(event: object, result: unknown) {
@@ -106,14 +105,7 @@ export function recordCompletion(event: object, result: unknown) {
     result != null &&
     typeof (result as PromiseLike<unknown>).then === 'function'
   ) {
-    // Observe rejection immediately, but let every sibling finish before the
-    // action settles, including any rendering started by the returned work.
-    pending.push(
-      Promise.resolve(result).then(
-        () => undefined,
-        (error) => ({error})
-      )
-    );
+    pending.push(Promise.resolve(result));
   }
 }
 
@@ -122,36 +114,31 @@ export function dispatchWithCompletion(
   dispatch: () => void,
   onError?: (error: unknown) => void
 ) {
-  const pending: Promise<Result>[] = [];
+  const pending: Promise<unknown>[] = [];
   dispatches.set(event, pending);
   try {
     dispatch();
   } catch (error) {
-    pending.push(Promise.resolve({error}));
+    pending.push(Promise.reject(error));
     onError?.(error);
   } finally {
     dispatches.delete(event);
   }
-  if (!pending.length) return;
-  return Promise.all(pending).then((results) => {
-    const failure = results.find((result) => result !== undefined);
-    if (failure) throw failure.error;
-  });
+  if (pending.length) return pending;
 }
 
 export async function finishAction(
-  work: Promise<void> | undefined,
+  work: Promise<unknown>[] = [],
   render: () => Promise<void>
 ) {
-  let rendering: Promise<void>;
+  // Observe all failures in the same turn. Wait for every sibling and the
+  // initial render together, preserving listener order for error reporting.
   try {
-    rendering = render();
+    work.push(render());
   } catch (error) {
-    rendering = Promise.reject(error);
+    work.push(Promise.reject(error));
   }
-  const results = await Promise.allSettled(
-    work ? [work, rendering] : [rendering]
-  );
+  const results = await Promise.allSettled(work);
   // Even a synchronous listener can start a render that is replaced while
   // pending. Keep collision delivery closed through the latest commit.
   try {
