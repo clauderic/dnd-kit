@@ -6,6 +6,37 @@ icon: 'clock'
 hideContextMenu: true
 ---
 
+## v0.5.3
+
+<Update label="v0.5.3" description="October 2026" tags={["Patch"]}>
+  Fixed snapshots in `@dnd-kit/state` so an enumerable `__proto__` key in snapshotted data can no longer change the prototype of the returned object.
+</Update>
+
+## v0.5.2
+
+<Update label="v0.5.2" description="October 2026" tags={["Patch"]}>
+  **Bug fixes:**
+  - The [pointer sensor](/extend/sensors/pointer-sensor) now only follows the pointer that started the drag operation. Moving, releasing or canceling another pointer, such as a second finger on a touch screen, no longer moves, drops or cancels the drag
+  - Fixed [auto-scrolling](/extend/plugins/auto-scroller) in right-to-left scroll containers
+</Update>
+
+## v0.5.1
+
+<Update label="v0.5.1" description="October 2026" tags={["Patch"]}>
+  **Bug fixes:**
+  - Fixed missing state updates when [draggable](/concepts/draggable), [droppable](/concepts/droppable) or [sortable](/concepts/sortable) properties are first read on a later render, across all framework integrations
+  - Sortable bindings in all framework integrations now respect `transition: null` instead of replacing it with the default transition
+  - Fixed stale `initialIndex` and `initialGroup` on [sortable](/concepts/sortable) items in `onBeforeDragStart` after the item has moved, and added an `initializationPending` getter to the drag operation status
+  - The [keyboard sensor](/extend/sensors/keyboard-sensor) now matches shortcuts against `KeyboardEvent.key`, so keyboard controls respect keyboard layouts and operating system key remaps
+  - Pointer moves received while a drag operation is initializing are now recorded, so the drag position catches up as soon as the operation starts
+  - Clicks on the document body following a pointer drop no longer unexpectedly dismiss popups
+  - The [Accessibility plugin](/extend/plugins/accessibility) no longer sets `aria-pressed` on activators whose role isn't `button`, such as `role="tab"`
+  - The [Feedback plugin](/extend/plugins/feedback) now keeps its styles injected between drag operations, reducing jank at the start and end of drags on large pages
+  - Reduced layout reads during [auto-scrolling](/extend/plugins/auto-scroller)
+  - `isSortable` and `isSortableOperation` now preserve custom data types instead of widening them to `any`
+  - Importing `@dnd-kit/dom/modifiers` no longer requires `ResizeObserver` at import time in DOM-like test environments
+</Update>
+
 ## v0.5.0
 
 <Update label="v0.5.0" description="June 2026" tags={["Minor"]}>
