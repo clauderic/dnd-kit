@@ -217,3 +217,53 @@ for (const scenario of [
     ).toBe(true);
   });
 }
+
+for (const phase of ['beforedragstart', 'dragstart', 'pending'] as const) {
+  test(`aborting a pointer activation during ${phase} cancels only its own drag`, async ({
+    page,
+  }) => {
+    await page.evaluate((phase) => {
+      const {Draggable, PointerSensor, PointerActivationConstraints} =
+        window.sensorFixture;
+      const manager = window.sensorManager;
+      class AbortablePointer extends PointerSensor {
+        abortActivation() {
+          this.controller!.abort();
+        }
+      }
+      const element = document.createElement('button');
+      element.textContent = 'Drag';
+      document.body.append(element);
+      const source = new Draggable(
+        {id: 'custom', element, handle: element, sensors: [AbortablePointer]},
+        manager
+      );
+      source.register();
+      const sensor = manager.registry.sensors.get(AbortablePointer)!;
+      if (phase === 'pending') {
+        sensor.options = {
+          activationConstraints: [
+            new PointerActivationConstraints.Distance({value: 100}),
+          ],
+        };
+      }
+      manager.monitor.addEventListener(
+        phase === 'pending' ? 'dragstart' : phase,
+        () => sensor.abortActivation()
+      );
+    }, phase);
+
+    await page.locator('button').hover();
+    await page.mouse.down();
+    const result = await page.evaluate(async (pending) => {
+      const {sensorManager: manager} = window;
+      if (pending) {
+        manager.actions.start({source: 'card', coordinates: {x: 0, y: 0}});
+      }
+      await new Promise(requestAnimationFrame);
+      return manager.dragOperation.status.current;
+    }, phase === 'pending');
+    await page.mouse.up();
+    expect(result).toBe(phase === 'pending' ? 'dragging' : 'idle');
+  });
+}

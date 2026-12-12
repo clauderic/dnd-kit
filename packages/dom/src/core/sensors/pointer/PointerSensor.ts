@@ -100,6 +100,7 @@ export class PointerSensor extends Sensor<
   PointerSensorOptions
 > {
   #cleanup: Set<CleanupFunction> = new Set();
+  #drag?: AbortController;
 
   protected listeners = new Listeners();
 
@@ -299,8 +300,9 @@ export class PointerSensor extends Sensor<
   }
 
   private handlePointerUp(event: PointerEvent) {
-    const {status} = this.manager.dragOperation;
-    if (!this.controller?.activated || status.idle) return this.cleanup();
+    const {dragOperation, actions} = this.manager;
+    const drag = this.#drag;
+    if (!drag || drag !== dragOperation.controller) return this.cleanup();
 
     event.preventDefault();
     event.stopPropagation();
@@ -311,7 +313,9 @@ export class PointerSensor extends Sensor<
       this.handleMove();
     } finally {
       this.cleanup();
-      this.manager.actions.stop({event, canceled: !status.initialized});
+      if (drag === dragOperation.controller) {
+        actions.stop({event, canceled: !dragOperation.status.initialized});
+      }
     }
   }
 
@@ -323,7 +327,7 @@ export class PointerSensor extends Sensor<
   }
 
   protected handleStart(source: Draggable, event: PointerEvent) {
-    const {manager, initialCoordinates} = this;
+    const {manager, initialCoordinates, controller} = this;
 
     if (
       !initialCoordinates ||
@@ -334,13 +338,22 @@ export class PointerSensor extends Sensor<
     }
 
     try {
-      const {signal} = manager.actions.start({
+      const drag = manager.actions.start({
         coordinates: initialCoordinates,
         event,
         source,
       });
-      if (signal.aborted) return this.cleanup();
-      signal.addEventListener('abort', () => this.cleanup(), {once: true});
+      // A beforedragstart listener can abort activation before start returns.
+      if (controller !== this.controller) return drag.abort();
+      if (drag.signal.aborted) return this.cleanup();
+      this.#drag = drag;
+      drag.signal.addEventListener(
+        'abort',
+        () => {
+          if (this.#drag === drag) this.cleanup();
+        },
+        {once: true}
+      );
     } catch (error) {
       this.cleanup();
       throw error;
@@ -390,9 +403,9 @@ export class PointerSensor extends Sensor<
   }
 
   protected handleCancel(event: Event) {
-    const {dragOperation} = this.manager;
-
-    if (this.controller?.activated && dragOperation.status.initialized) {
+    // ActivationController clears activated before dispatching abort. Only
+    // the drag returned to this sensor belongs to the canceled activation.
+    if (this.#drag && this.#drag === this.manager.dragOperation.controller) {
       this.manager.actions.stop({event, canceled: true});
     }
 
@@ -402,6 +415,7 @@ export class PointerSensor extends Sensor<
   protected cleanup() {
     const {controller} = this;
     this.controller = undefined;
+    this.#drag = undefined;
 
     if (controller) {
       // Releasing constraints must not cancel a drop draining accepted work.
@@ -418,7 +432,7 @@ export class PointerSensor extends Sensor<
   }
 
   public destroy() {
-    if (this.controller?.activated) this.manager.actions.stop({canceled: true});
+    this.#drag?.abort();
     this.cleanup();
     this.listeners.clear();
   }
