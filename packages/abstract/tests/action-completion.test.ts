@@ -68,6 +68,129 @@ function deferred() {
 }
 
 describe('Action completion', () => {
+  it('still supports explicit collision queries in dragend', async () => {
+    const {manager} = await setup();
+    const targets: (string | number)[] = [];
+    manager.monitor.addEventListener('dragend', () => {
+      targets.push(manager.collisionObserver.computeCollisions()[0].id);
+    });
+    manager.actions.stop();
+    expect(targets).toEqual(['A']);
+  });
+
+  for (const action of ['destroy', 'cancel']) {
+    it(`stops collision delivery after a detector triggers ${action}`, async () => {
+      const {manager, ends} = await setup();
+      const {collisionObserver, dragOperation, monitor, registry} = manager;
+      const calls: string[] = [];
+      monitor.addEventListener('collision', () => calls.push('collision'));
+      collisionObserver.disable();
+      collisionObserver.enable();
+      const a = registry.droppables.get('A')!;
+      const detect = a.collisionDetector;
+      a.collisionDetector = (input) => {
+        const hit = detect(input);
+        if (action === 'destroy') manager.destroy();
+        else manager.actions.stop({canceled: true});
+        return hit;
+      };
+      registry.droppables.get('B')!.collisionDetector = () => {
+        calls.push('detector');
+        return null;
+      };
+      dragOperation.shape = new Rectangle(46, 46, 10, 10);
+      await flush();
+      expect(ends).toHaveLength(1);
+      expect(ends[0].canceled).toBe(true);
+      expect(calls).toEqual([]);
+    });
+  }
+
+  it('cancels when a collision pass fails while a drop waits for work', async () => {
+    const {manager, ends} = await setup();
+    const {actions, monitor, registry, collisionObserver} = manager;
+    const work = deferred();
+    monitor.addEventListener('dragmove', () => work.promise);
+    actions.move({to: {x: 250, y: 50}});
+    actions.stop();
+    const target = registry.droppables.get('B')!;
+    const detect = target.collisionDetector;
+    target.collisionDetector = () => {
+      throw new Error('detector failed');
+    };
+    expect(() => collisionObserver.forceUpdate()).toThrow('detector failed');
+    target.collisionDetector = detect;
+    work.resolve();
+    await flush();
+    expect(ends.map((end) => end.canceled)).toEqual([true]);
+  });
+
+  for (const during of ['detector', 'collision'] as const) {
+    it(`commits the final target when a ${during} calls stop`, async () => {
+      const {manager, ends} = await setup();
+      const {actions, monitor, dragOperation, registry} = manager;
+      if (during === 'collision') {
+        monitor.addEventListener('collision', () => actions.stop());
+      } else {
+        const target = registry.droppables.get('B')!;
+        const detect = target.collisionDetector!;
+        target.collisionDetector = (input) => {
+          actions.stop();
+          return detect(input);
+        };
+      }
+      dragOperation.position.current = {x: 250, y: 50};
+      await flush();
+      expect(ends).toHaveLength(1);
+      expect(ends[0].operation.target?.id).toBe('B');
+    });
+
+    it(`cancels a drop when the final ${during} throws`, async () => {
+      const {manager, ends, start} = await setup();
+      const {actions, monitor, dragOperation, registry} = manager;
+      const fail = () => {
+        throw new Error(during);
+      };
+      const target = registry.droppables.get('B')!;
+      const detect = target.collisionDetector;
+      const remove = monitor.addEventListener('collision', () => {
+        if (during === 'collision') fail();
+      });
+      if (during === 'detector') target.collisionDetector = fail;
+      dragOperation.position.current = {x: 250, y: 50};
+      expect(() => actions.stop()).toThrow(during);
+      remove();
+      target.collisionDetector = detect;
+      await flush();
+      expect(ends).toHaveLength(1);
+      expect(ends[0].canceled).toBe(true);
+      expect(dragOperation.status.idle).toBe(true);
+      await start();
+    });
+  }
+
+  for (const change of ['id', 'shape']) {
+    it(`waits for the final ${change} change before choosing the drop target`, async () => {
+      const {manager, ends} = await setup();
+      const {actions, monitor, dragOperation, registry} = manager;
+      dragOperation.position.current = {x: 250, y: 50};
+      if (change === 'id') {
+        registry.droppables.get('B')!.id = 'renamed';
+      } else {
+        const remove = monitor.addEventListener('collision', () => {
+          remove();
+          dragOperation.shape = new Rectangle(245, 45, 10, 10);
+        });
+      }
+      actions.stop();
+      await flush();
+      expect(ends).toHaveLength(1);
+      expect(ends[0].operation.target?.id).toBe(
+        change === 'id' ? 'renamed' : 'B'
+      );
+    });
+  }
+
   it('orders relative input handlers internally and drains accepted commands before drop', async () => {
     const {manager, ends} = await setup();
     const render = deferred();

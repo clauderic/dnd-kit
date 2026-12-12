@@ -74,6 +74,7 @@ export class CollisionObserver<
     this.destroy = () => {
       this.#destroyed = true;
       dispose();
+      state.dirty = false;
       state.reset();
     };
   }
@@ -88,7 +89,12 @@ export class CollisionObserver<
     this.#scheduled = true;
     queueMicrotask(() => {
       this.#scheduled = false;
-      if (state.dirty && !this.#destroyed) this.forceUpdate();
+      if (
+        state.dirty &&
+        !this.#destroyed &&
+        !this.manager.dragOperation.controller?.signal.aborted
+      )
+        this.forceUpdate();
     });
   }
 
@@ -98,11 +104,13 @@ export class CollisionObserver<
    * @param immediate - If true, updates synchronously. Otherwise coalesces an update at the end of the current turn.
    */
   public forceUpdate(immediate = true) {
-    untracked(() => {
+    const state = collisionState(this.manager);
+    state.evaluate(() => {
       if (this.#destroyed) return;
       if (immediate) {
-        collisionState(this.manager).dirty = false;
-        this.#collisions.value = this.computeCollisions();
+        state.dirty = false;
+        const collisions = this.computeCollisions();
+        if (!this.#destroyed) this.#collisions.value = collisions;
       } else {
         this.#invalidate();
       }
@@ -121,7 +129,10 @@ export class CollisionObserver<
     collisionDetector?: CollisionDetector
   ) {
     const {registry, dragOperation} = this.manager;
-    const {source, shape, status} = dragOperation;
+    const {source, shape, status, controller} = dragOperation;
+    // Explicit queries from dragend are valid. Only stop an active pass
+    // when one of its detectors aborts the drag that started it.
+    const signal = controller?.signal.aborted ? undefined : controller?.signal;
 
     if (!status.initialized || !shape) {
       return DEFAULT_VALUE;
@@ -157,6 +168,8 @@ export class CollisionObserver<
         })
       );
 
+      // A custom detector can cancel the drag or unmount the manager.
+      if (this.#destroyed || signal?.aborted) return DEFAULT_VALUE;
       if (collision) {
         if (entry.collisionPriority != null) {
           collision.priority = entry.collisionPriority;

@@ -1,6 +1,6 @@
 import {batch, effect} from '@dnd-kit/state';
 import {collisionState} from '../collision/state.ts';
-import type {Draggable, Droppable} from '../entities/index.ts';
+import {Entity, type Draggable, type Droppable} from '../entities/index.ts';
 import {actionState} from './completion.ts';
 import {defaultPreventable} from './events.ts';
 import type {DragDropManager} from './manager.ts';
@@ -101,10 +101,15 @@ export class DragSession<T extends Draggable, U extends Droppable> {
     const drain = (): void => {
       if (!this.isCurrent() || this.phase !== 'draining' || actions.pending)
         return;
+      if (collisions.depth || Entity.pendingIdChanges)
+        return queueMicrotask(drain);
       if (collisions.dirty) this.manager.collisionObserver.forceUpdate();
       collisions.flush?.();
-      // The final collision may have started a placement or canceled the drag.
-      if (!actions.pending) this.finish(false);
+      // A collision listener can start placement or invalidate the result.
+      if (actions.pending) return;
+      if (collisions.dirty || Entity.pendingIdChanges)
+        return queueMicrotask(drain);
+      this.finish(false);
     };
 
     actions.onIdle = drain;

@@ -1,4 +1,4 @@
-import {effect, untracked} from '@dnd-kit/state';
+import {effect} from '@dnd-kit/state';
 
 import {Entity} from '../entities/index.ts';
 import {DragDropManager} from '../manager/index.ts';
@@ -18,21 +18,23 @@ export class CollisionNotifier extends CorePlugin {
     let scheduled = false;
     let destroyed = false;
 
-    const reconcile = () =>
-      untracked(() => {
-        scheduled = false;
-        const {collisionObserver, dragOperation, monitor} = manager;
-        if (
-          destroyed ||
-          !dragOperation.status.dragging ||
-          dragOperation.controller?.signal.aborted ||
-          collisionObserver.disabled ||
-          actionState(manager).pendingUpdates.value ||
-          Entity.pendingIdChanges
-        )
-          return;
+    const canNotify = () =>
+      !destroyed &&
+      manager.dragOperation.status.dragging &&
+      !manager.dragOperation.controller?.signal.aborted &&
+      !manager.collisionObserver.disabled &&
+      !actionState(manager).pendingUpdates.value &&
+      !Entity.pendingIdChanges;
 
-        if (state.dirty) collisionObserver.forceUpdate();
+    const reconcile = () =>
+      state.evaluate(() => {
+        scheduled = false;
+        if (!canNotify()) return;
+        const {collisionObserver, dragOperation, monitor} = manager;
+        if (state.dirty) {
+          collisionObserver.forceUpdate();
+          if (!canNotify()) return;
+        }
         const {collisions} = collisionObserver;
         if (collisions === previousCollisions) return;
         previousCollisions = collisions;
