@@ -4,6 +4,7 @@ import type {Draggable, Droppable} from '../entities/index.ts';
 import type {Collisions} from '../collision/index.ts';
 import type {DragDropManager} from './manager.ts';
 import type {DragOperationSnapshot} from './operation.ts';
+import {recordCompletion} from './completion.ts';
 
 /** Base type for event handler functions */
 export type Events = Record<string, (...args: any[]) => void>;
@@ -75,8 +76,19 @@ class Monitor<T extends Events> {
       return;
     }
 
+    const {dragOperation}: DragDropManager<any, any> = args[1];
+    const {controller} = dragOperation;
     for (const listener of listeners) {
-      listener(...args);
+      const result = listener(...args);
+      if (result != null) recordCompletion(args[0], result);
+      // A listener can tear down the manager or start a replacement drag.
+      // dragend itself runs after abort and can have multiple subscribers.
+      if (
+        controller &&
+        (dragOperation.controller !== controller ||
+          (name !== 'dragend' && controller.signal.aborted))
+      )
+        break;
     }
   }
 }
@@ -133,6 +145,11 @@ export type DragDropEventMap<
  * Map of drag and drop event handler signatures, keyed by event name.
  * Each handler receives the event object and the manager instance.
  * Derived from `DragDropEventMap`.
+ * Returned promises from `dragmove` and `dragover` handlers are included in
+ * the originating action's completion. Other events remain notifications.
+ * Absolute movement permits collision delivery after its queued position write;
+ * its returned work still completes before a normal drop. Relative commands and
+ * target changes finish their handlers and rendering before collision delivery.
  *
  * @template T - The type of draggable entities
  * @template U - The type of droppable entities
@@ -216,9 +233,7 @@ export class DragDropMonitor<
     type: Key,
     event: DragDropEventMap<T, U, V>[Key]
   ) {
-    const args = [event, this.manager] as any;
-
-    super.dispatch(type, ...args);
+    super.dispatch(type, event, this.manager);
   }
 }
 

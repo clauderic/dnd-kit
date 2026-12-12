@@ -1,5 +1,8 @@
 {
   "extends": "../../config/typescript/vanilla.json",
+  "compilerOptions": {
+    "lib": ["dom", "dom.iterable", "ES2015"]
+  },
   "include": ["src/**/*"],
-  "exclude": ["dist", "build", "node_modules"],
+  "exclude": ["dist", "build", "node_modules"]
 }

@@ -25,55 +25,49 @@ export interface ScrollPosition {
 }
 
 export function getScrollPosition(scrollableElement: Element): ScrollPosition {
-  const window = getWindow(scrollableElement);
-  const isDocument = isDocumentScrollingElement(scrollableElement);
-  const rect = isDocument
+  const isViewport = isDocumentScrollingElement(scrollableElement);
+  const rect = isViewport
     ? getViewportBoundingRectangle(scrollableElement)
     : getBoundingRectangle(scrollableElement);
 
-  const vv = window.visualViewport;
-  const dimensions = isDocument
-    ? {
-        height: vv?.height ?? window.innerHeight,
-        width: vv?.width ?? window.innerWidth,
-      }
-    : {
-        height: scrollableElement.clientHeight,
-        width: scrollableElement.clientWidth,
-      };
-  const rangeX = scrollableElement.scrollWidth - dimensions.width;
-  const styles = getComputedStyles(scrollableElement, true);
+  return {rect, ...getScrollBounds(scrollableElement, isViewport)};
+}
+
+// Checking the remaining scroll range does not require a bounding rectangle.
+export function getScrollBounds(
+  element: Element,
+  isViewport = isDocumentScrollingElement(element)
+) {
+  const view = isViewport ? getWindow(element) : null;
+  const viewport = view?.visualViewport;
+  const width = view
+    ? (viewport?.width ?? view.innerWidth)
+    : element.clientWidth;
+  const height = view
+    ? (viewport?.height ?? view.innerHeight)
+    : element.clientHeight;
+  const rangeX = element.scrollWidth - width;
+  const styles = getComputedStyles(element, true);
   // Element flow adjustments do not apply to the viewport's formatting context.
-  const hasNegativeScrollLeft = isDocument
+  const hasNegativeScrollLeft = isViewport
     ? styles.direction === 'rtl'
     : isHorizontalScrollReversed(styles);
-  const position = {
-    current: {
-      x: scrollableElement.scrollLeft,
-      y: scrollableElement.scrollTop,
-    },
-    min: {
-      x: hasNegativeScrollLeft ? -rangeX : 0,
-      y: 0,
-    },
-    max: {
-      x: hasNegativeScrollLeft ? 0 : rangeX,
-      y: scrollableElement.scrollHeight - dimensions.height,
-    },
-  };
-
-  const isTop = position.current.y <= position.min.y;
-  const isLeft = position.current.x <= position.min.x;
-  const isBottom = position.current.y >= position.max.y;
-  const isRight = position.current.x >= position.max.x;
+  const x = element.scrollLeft;
+  const y = element.scrollTop;
+  const minX = hasNegativeScrollLeft ? -rangeX : 0;
+  const maxX = hasNegativeScrollLeft ? 0 : rangeX;
+  const maxY = element.scrollHeight - height;
 
   return {
-    rect,
-    position,
-    isTop,
-    isLeft,
-    isBottom,
-    isRight,
+    position: {
+      current: {x, y},
+      min: {x: minX, y: 0},
+      max: {x: maxX, y: maxY},
+    },
+    isTop: y <= 0,
+    isLeft: x <= minX,
+    isBottom: y >= maxY,
+    isRight: x >= maxX,
   };
 }
 

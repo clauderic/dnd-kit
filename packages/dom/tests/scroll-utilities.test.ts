@@ -82,11 +82,12 @@ describe('scroll utilities', () => {
     const {element, getBoundingClientRect} = createScrollableElement();
 
     expect(canScroll(element)).toMatchObject({x: true, y: true});
+    expect(getBoundingClientRect).not.toHaveBeenCalled();
     expect(detectScrollIntent(element, {x: 50, y: 95})).toEqual({
       direction: {x: ScrollDirection.Idle, y: ScrollDirection.Forward},
       speed: {x: 0, y: 18.75},
     });
-    expect(getBoundingClientRect).toHaveBeenCalledTimes(2);
+    expect(getBoundingClientRect).toHaveBeenCalledTimes(1);
   });
 
   it('keeps directional intent as the third detectScrollIntent argument', () => {

@@ -85,6 +85,7 @@ export class KeyboardSensor extends Sensor<
     super(manager);
   }
 
+  #unbindKeyDown?: CleanupFunction;
   #cleanupFunctions: CleanupFunction[] = [];
 
   protected listeners = new Listeners();
@@ -171,26 +172,24 @@ export class KeyboardSensor extends Sensor<
       source,
     });
 
-    if (controller.signal.aborted) return this.cleanup();
+    // A synchronous rollback may already have started a replacement drag.
+    // This activation has not installed any listeners to clean up yet.
+    if (controller.signal.aborted) return;
 
     const sourceDocument = getDocument(element);
-    const listeners = [
-      this.listeners.bind(sourceDocument, [
-        {
-          type: 'keydown',
-          listener: (event: KeyboardEvent) =>
-            this.handleKeyDown(event, source, options),
-          options: {capture: true},
-        },
-      ]),
+    this.#unbindKeyDown = this.listeners.bind(sourceDocument, {
+      type: 'keydown',
+      listener: (event: KeyboardEvent) =>
+        this.handleKeyDown(event, source, options),
+      options: {capture: true},
+    });
+    this.#cleanupFunctions.push(
       this.listeners.bind(controller.signal, {
         type: 'abort',
         listener: () => this.cleanup(),
         options: {once: true},
-      }),
-    ];
-
-    this.#cleanupFunctions.push(...listeners);
+      })
+    );
     this.sideEffects();
   }
 
@@ -223,10 +222,10 @@ export class KeyboardSensor extends Sensor<
   }
 
   protected handleEnd(event: Event, canceled: boolean) {
-    this.manager.actions.stop({
-      event,
-      canceled,
-    });
+    // Stop capturing keys before stop() can dispatch more events. Keep auto-
+    // scrolling disabled until the controller releases the accepted scroll.
+    this.#releaseInput();
+    this.manager.actions.stop({event, canceled});
   }
 
   protected handleMove(
@@ -278,16 +277,22 @@ export class KeyboardSensor extends Sensor<
     const autoScroller = this.manager.registry.plugins.get(AutoScroller as any);
 
     if (autoScroller?.disabled === false) {
-      this.#cleanupFunctions.push(() => {
-        autoScroller.enable();
-      });
+      this.#cleanupFunctions.push(() => autoScroller.enable());
       autoScroller.disable();
     }
   }
 
+  #releaseInput() {
+    const unbind = this.#unbindKeyDown;
+    this.#unbindKeyDown = undefined;
+    unbind?.();
+  }
+
   protected cleanup() {
-    this.#cleanupFunctions.forEach((cleanup) => cleanup());
+    this.#releaseInput();
+    const cleanups = this.#cleanupFunctions;
     this.#cleanupFunctions = [];
+    cleanups.forEach((cleanup) => cleanup());
   }
 
   public destroy() {

@@ -1,4 +1,4 @@
-import {effects, reactive, untracked} from '@dnd-kit/state';
+import {effects, signal, untracked} from '@dnd-kit/state';
 import {configurator, Plugin} from '@dnd-kit/abstract';
 import {
   DOMRectangle,
@@ -22,7 +22,12 @@ import type {DragDropManager} from '../../manager/index.ts';
 import type {Draggable} from '../../entities/index.ts';
 import {StyleInjector} from '../stylesheet/StyleInjector.ts';
 
-import {ATTRIBUTE, CSS_PREFIX, CSS_RULES} from './constants.ts';
+import {
+  ATTRIBUTE,
+  CSS_PREFIX,
+  CSS_RULES,
+  DROPPING_ATTRIBUTE,
+} from './constants.ts';
 import {
   createPlaceholder,
   isSameFrame,
@@ -55,6 +60,7 @@ export interface FeedbackOptions {
 }
 
 interface State {
+  focusOwner?: AbortController;
   current: {
     translate?: Coordinates;
   };
@@ -68,8 +74,15 @@ interface State {
 }
 
 export class Feedback extends Plugin<DragDropManager, FeedbackOptions> {
-  @reactive
-  public accessor overlay: Element | undefined;
+  #overlay = signal<Element>();
+
+  public get overlay() {
+    return this.#overlay.value;
+  }
+
+  public set overlay(element: Element | undefined) {
+    this.#overlay.value = element;
+  }
 
   /**
    * Override the drop animation configuration for this Feedback instance.
@@ -97,13 +110,12 @@ export class Feedback extends Plugin<DragDropManager, FeedbackOptions> {
     // between drags instead of being added and removed on every drag.
     const unregisterStyles = styleInjector?.register(CSS_RULES, {retain: true});
 
-    if (unregisterStyles) {
-      const originalDestroy = this.destroy.bind(this);
-      this.destroy = () => {
-        unregisterStyles();
-        originalDestroy();
-      };
-    }
+    const originalDestroy = this.destroy.bind(this);
+    this.destroy = () => {
+      this.state.focusOwner = undefined;
+      unregisterStyles?.();
+      originalDestroy();
+    };
 
     this.registerEffect(this.#trackOverlayRoot.bind(this, styleInjector));
     this.registerEffect(this.#render);
@@ -124,13 +136,17 @@ export class Feedback extends Plugin<DragDropManager, FeedbackOptions> {
   #render() {
     const {state, manager, options} = this;
     const {dragOperation} = manager;
-    const {position, source, status} = dragOperation;
+    const {position, source, status, controller} = dragOperation;
 
     if (status.idle) {
       state.current = {};
       state.initial = {};
       return;
     }
+
+    // Idle clears the manager's controller. Invalidate a pending focus frame
+    // as soon as a different drag starts, even if it ends before that frame.
+    if (state.focusOwner !== controller) state.focusOwner = undefined;
 
     if (!source) return;
 
@@ -218,10 +234,11 @@ export class Feedback extends Plugin<DragDropManager, FeedbackOptions> {
         parseInt(borderBlockEndWidth)
       : 0;
 
-    const placeholder =
+    const placeholderState =
       feedback !== 'move' && !this.overlay
         ? createPlaceholder(source, clone ? 'clone' : 'hidden')
         : null;
+    const placeholder = placeholderState?.element;
     const isKeyboardOperation = untracked(() =>
       isKeyboardEvent(manager.dragOperation.activatorEvent)
     );
@@ -412,8 +429,13 @@ export class Feedback extends Plugin<DragDropManager, FeedbackOptions> {
       feedbackWindow.addEventListener('resize', handleWindowResize);
     }
 
+    let dropAnimation: Animation | undefined;
+    let disposed = false;
     if (untracked(() => source.status) === 'idle') {
-      requestAnimationFrame(() => (source.status = 'dragging'));
+      requestAnimationFrame(() => {
+        // A quick release can start or finish dropping before the first frame.
+        if (!disposed && status.dragging) source.status = 'dragging';
+      });
     }
 
     if (placeholder) {
@@ -422,7 +444,7 @@ export class Feedback extends Plugin<DragDropManager, FeedbackOptions> {
       elementMutationObserver = createElementMutationObserver(
         element,
         placeholder,
-        clone
+        clone ? placeholderState?.updateChildren : undefined
       );
     }
 
@@ -444,7 +466,8 @@ export class Feedback extends Plugin<DragDropManager, FeedbackOptions> {
     const id = manager.dragOperation.source?.id;
 
     const restoreFocus = () => {
-      if (!isKeyboardOperation || id == null) return;
+      if (!controller || state.focusOwner !== controller || id == null) return;
+      state.focusOwner = undefined;
 
       const draggable = manager.registry.draggables.get(id);
       const focusTarget = draggable?.handle ?? draggable?.element;
@@ -455,6 +478,12 @@ export class Feedback extends Plugin<DragDropManager, FeedbackOptions> {
     };
 
     const cleanup = () => {
+      if (disposed) return;
+      disposed = true;
+      // Only the built-in drop belongs to this render. Leave other animations alone.
+      if (dropAnimation && dropAnimation.playState !== 'finished') {
+        dropAnimation.cancel();
+      }
       elementMutationObserver?.disconnect();
       documentMutationObserver?.disconnect();
       resizeObserver.disconnect();
@@ -468,6 +497,7 @@ export class Feedback extends Plugin<DragDropManager, FeedbackOptions> {
         feedbackElement.removeAttribute('popover');
       }
 
+      feedbackElement.removeAttribute(DROPPING_ATTRIBUTE);
       feedbackElement.removeAttribute(ATTRIBUTE);
       styles.reset();
 
@@ -591,8 +621,9 @@ export class Feedback extends Plugin<DragDropManager, FeedbackOptions> {
             return;
           }
 
-          manager.renderer.rendering.then(() => {
-            runDropAnimation({
+          const animate = () => {
+            if (disposed) return;
+            return runDropAnimation({
               source,
               element,
               feedbackElement,
@@ -603,11 +634,24 @@ export class Feedback extends Plugin<DragDropManager, FeedbackOptions> {
               alignment: source.alignment,
               styles,
               animation: dropAnimationConfig ?? undefined,
+              onAnimation: (animation) => {
+                dropAnimation = animation;
+              },
               getElementMutationObserver: () => elementMutationObserver,
-              cleanup,
-              restoreFocus,
             });
-          });
+          };
+          // A canceled animation or failed render must also release the source.
+          const finish = () => {
+            if (disposed) return;
+            if (isKeyboardOperation) state.focusOwner = controller;
+            cleanup();
+            if (state.focusOwner) requestAnimationFrame(restoreFocus);
+          };
+          try {
+            manager.renderer.rendering.then(animate).then(finish, finish);
+          } catch {
+            finish();
+          }
         }
       }
     );
@@ -620,3 +664,5 @@ export class Feedback extends Plugin<DragDropManager, FeedbackOptions> {
 
   static configure = configurator(Feedback);
 }
+
+Object.defineProperty(Feedback.prototype, 'overlay', {enumerable: true});

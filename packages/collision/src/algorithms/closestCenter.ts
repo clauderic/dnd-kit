@@ -1,7 +1,7 @@
-import {CollisionPriority, CollisionType} from '@dnd-kit/abstract';
 import type {CollisionDetector} from '@dnd-kit/abstract';
 import {Point} from '@dnd-kit/geometry';
 
+import {createCollision} from './collision.ts';
 import {defaultCollisionDetection} from './default.ts';
 
 /**
@@ -9,9 +9,9 @@ import {defaultCollisionDetection} from './default.ts';
  */
 export const closestCenter: CollisionDetector = (input) => {
   const {dragOperation, droppable} = input;
-  const {shape, position} = dragOperation;
+  const target = droppable.shape;
 
-  if (!droppable.shape) {
+  if (!target) {
     return null;
   }
 
@@ -21,17 +21,10 @@ export const closestCenter: CollisionDetector = (input) => {
     return collision;
   }
 
-  const distance = Point.distance(
-    droppable.shape.center,
-    shape?.current.center ?? position.current
+  const {shape, position} = dragOperation;
+  const center = shape ? shape.current.center : position.current;
+  return createCollision(
+    droppable.id,
+    1 / Point.distance(target.center, center)
   );
-
-  const value = 1 / distance;
-
-  return {
-    id: droppable.id,
-    value,
-    type: CollisionType.Collision,
-    priority: CollisionPriority.Normal,
-  };
 };

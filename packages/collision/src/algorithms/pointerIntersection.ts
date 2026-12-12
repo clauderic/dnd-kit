@@ -1,6 +1,11 @@
-import {CollisionPriority, CollisionType} from '@dnd-kit/abstract';
-import type {CollisionDetector} from '@dnd-kit/abstract';
-import {Point} from '@dnd-kit/geometry';
+import {
+  CollisionType,
+  type Collision,
+  type CollisionDetector,
+} from '@dnd-kit/abstract';
+import {Point, type Shape} from '@dnd-kit/geometry';
+
+import {createCollision} from './collision.ts';
 
 /**
  * A high precision collision detection algorithm that detects
@@ -11,37 +16,27 @@ import {Point} from '@dnd-kit/geometry';
  *
  * Returns null if the pointer is outside of the droppable element.
  */
-export const pointerIntersection: CollisionDetector = ({
-  dragOperation,
-  droppable,
-}) => {
-  const pointerCoordinates = dragOperation.position.current;
+export const pointerIntersection: CollisionDetector = (input) =>
+  detectPointerIntersection(input);
 
-  if (!pointerCoordinates) {
+export function detectPointerIntersection(
+  {dragOperation, droppable}: Parameters<CollisionDetector>[0],
+  rankByArea?: (target: Shape) => boolean
+): Collision | null {
+  const point = dragOperation.position.current;
+  const target = droppable.shape;
+  if (!point || !target?.containsPoint(point)) {
     return null;
   }
 
-  const {id} = droppable;
-
-  if (!droppable.shape) {
-    return null;
-  }
-
-  if (droppable.shape.containsPoint(pointerCoordinates)) {
-    /* There may be more than a single rectangle intersecting
-     * with the pointer coordinates. In order to sort the
-     * colliding rectangles, we measure the distance between
-     * the pointer and the center of the intersecting rectangle
-     */
-    const distance = Point.distance(droppable.shape.center, pointerCoordinates);
-
-    return {
-      id,
-      value: 1 / distance,
-      type: CollisionType.PointerIntersection,
-      priority: CollisionPriority.High,
-    };
-  }
-
-  return null;
-};
+  // The default detector ranks rectangles by area. Skip the center calculation
+  // entirely when its distance would be discarded.
+  const value = rankByArea?.(target)
+    ? 1 / (1 + target.area)
+    : 1 / Point.distance(target.center, point);
+  return createCollision(
+    droppable.id,
+    value,
+    CollisionType.PointerIntersection
+  );
+}

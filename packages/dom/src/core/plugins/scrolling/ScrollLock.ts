@@ -1,32 +1,21 @@
-import {reactive} from '@dnd-kit/state';
+import {signal} from '@dnd-kit/state';
 import {ScrollDirection as Direction} from '@dnd-kit/dom/utilities';
 
-const LOCKED = true;
-const UNLOCKED = false;
-
 export class ScrollLock {
-  @reactive private accessor [Direction.Forward] = LOCKED;
-  @reactive private accessor [Direction.Reverse] = LOCKED;
+  private [Direction.Forward] = signal(true);
+  private [Direction.Reverse] = signal(true);
 
   public isLocked(direction?: Direction): boolean {
-    if (direction === Direction.Idle) {
-      return false;
-    }
+    if (direction === Direction.Idle) return false;
 
     if (direction == null) {
-      return (
-        this[Direction.Forward] === LOCKED && this[Direction.Reverse] === LOCKED
-      );
+      return this[Direction.Forward].value && this[Direction.Reverse].value;
     }
 
-    return this[direction] === LOCKED;
+    return this[direction].value;
   }
 
   public unlock(direction: Direction) {
-    if (direction === Direction.Idle) {
-      return;
-    }
-
-    this[direction] = UNLOCKED;
+    if (direction !== Direction.Idle) this[direction].value = false;
   }
 }

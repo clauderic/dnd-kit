@@ -1,6 +1,18 @@
 import {describe, expect, it} from 'bun:test';
 
-import {Draggable, Droppable} from '@dnd-kit/dom';
+import {
+  DragDropManager,
+  Draggable as AbstractDraggable,
+  type Data,
+} from '@dnd-kit/abstract';
+import {
+  Draggable,
+  Droppable,
+  Feedback,
+  Scroller,
+  type DragDropManager as DOMManager,
+} from '@dnd-kit/dom';
+import {batch, effect, snapshot} from '@dnd-kit/state';
 import {
   Sortable,
   SortableDraggable,
@@ -42,12 +54,64 @@ function createDroppable(id: string | number) {
   return new Droppable({id}, undefined);
 }
 
-function mockOperation(
-  source: any,
-  target: any
-): {source: any; target: any; canceled: boolean} {
-  return {source, target, canceled: false};
+function mockOperation(source: Draggable | null, target: Droppable | null) {
+  const manager = new DragDropManager<Draggable, Droppable>();
+  const operation = manager.dragOperation.snapshot();
+  manager.destroy();
+  return {...operation, source, target};
 }
+
+it('accepts DOM adapters built on the abstract draggable', () => {
+  class Adapter extends AbstractDraggable<Data, DOMManager> {
+    element: Element | undefined;
+    handle: Element | undefined;
+  }
+
+  const source: Draggable = new Adapter({id: 'adapter'}, undefined);
+  expect(isSortable(source)).toBe(false);
+  source.destroy();
+});
+
+it('keeps the published DOM accessors enumerable and writable', () => {
+  for (const [prototype, key] of [
+    [Draggable.prototype, 'element'],
+    [Draggable.prototype, 'handle'],
+    [Droppable.prototype, 'proxy'],
+    [Feedback.prototype, 'overlay'],
+    [Scroller.prototype, 'autoScrolling'],
+  ] as const) {
+    const descriptor = Object.getOwnPropertyDescriptor(prototype, key);
+    expect(descriptor).toMatchObject({enumerable: true, configurable: true});
+    expect(typeof descriptor?.get).toBe('function');
+    expect(typeof descriptor?.set).toBe('function');
+  }
+});
+
+it('keeps sortable group and index enumerable and reactive', () => {
+  const sortable = createSortable({index: 1, group: 'a'});
+  const seen: unknown[] = [];
+  const dispose = effect(() => {
+    seen.push([sortable.group, sortable.index]);
+  });
+  try {
+    const before = snapshot(sortable);
+    batch(() => {
+      sortable.group = 0;
+      sortable.index = 0;
+    });
+    sortable.index = 0;
+    expect(seen).toEqual([
+      ['a', 1],
+      [0, 0],
+    ]);
+    expect(before.group).toBe('a');
+    expect(before.index).toBe(1);
+    expect(snapshot(sortable).group).toBe(0);
+  } finally {
+    dispose();
+    sortable.destroy();
+  }
+});
 
 // ---------------------------------------------------------------------------
 // isSortable
