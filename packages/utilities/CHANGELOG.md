@@ -1,5 +1,11 @@
 # @dnd-kit/utilities
 
+## 3.2.3
+
+### Patch Changes
+
+- [#2189](https://github.com/clauderic/dnd-kit/pull/2189) [`84fb250b`](https://github.com/clauderic/dnd-kit/commit/84fb250bf7e248322ad2612911a78316e59a24b8) Thanks [@abd1rahmane](https://github.com/abd1rahmane)! - Declare `@types/react` as an optional peer dependency so TypeScript can resolve the React types these packages reference when the install layout places packages outside the project.
+
 ## 3.2.2
 
 ### Patch Changes

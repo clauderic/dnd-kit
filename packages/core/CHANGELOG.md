@@ -1,5 +1,16 @@
 # @dnd-kit/core
 
+## 6.3.2
+
+### Patch Changes
+
+- [#2154](https://github.com/clauderic/dnd-kit/pull/2154) [`e9102402`](https://github.com/clauderic/dnd-kit/commit/e910240201be6870924612fc30a7485b4430fadd) Thanks [@kaelanvoss](https://github.com/kaelanvoss)! - Preserve droppable measurements queued during the commit phase.
+
+- [#2189](https://github.com/clauderic/dnd-kit/pull/2189) [`84fb250b`](https://github.com/clauderic/dnd-kit/commit/84fb250bf7e248322ad2612911a78316e59a24b8) Thanks [@abd1rahmane](https://github.com/abd1rahmane)! - Declare `@types/react` as an optional peer dependency so TypeScript can resolve the React types these packages reference when the install layout places packages outside the project.
+
+- Updated dependencies [[`84fb250b`](https://github.com/clauderic/dnd-kit/commit/84fb250bf7e248322ad2612911a78316e59a24b8)]:
+  - @dnd-kit/utilities@3.2.3
+
 ## 6.3.1
 
 ### Patch Changes
