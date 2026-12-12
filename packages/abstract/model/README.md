@@ -24,7 +24,7 @@ The model command runs the pinned `tla-ts` CLI through Bun. The first run downlo
 | Ended | Emit dragend once. Wait for every suspension to resume. Any abort releases the session. |
 | Dropped | Wait for the final render or feedback animation, then return to idle. |
 
-The model explores two successive drags, up to two outstanding actions per drag, and up to two suspensions. The job set is an independent check on the runtime pending count. Old jobs and render callbacks can arrive during the next session. The invariants check ownership, a single terminal event, pending counts, normal drop ordering, and suspension handling.
+The model explores two successive drags, up to two outstanding actions per drag, and up to two suspensions. The job set is an independent check on the runtime pending count. Old jobs and render callbacks can arrive during the next session. The model splits the ended phase at the abort callback so it can check that teardown prevents a late dragend. The invariants check ownership, a single terminal event, pending counts, normal drop ordering, and suspension handling.
 
 ## Movement
 
@@ -34,7 +34,7 @@ The model explores three commands, including prevention, queued writes, and dela
 
 ## DropCompletion
 
-This model checks a keyboard release with two pending actions, a scroll and a target placement. A task ahead of the scroll in the shared frame can throw. A second render can replace the first before it commits. The checks require the frame to settle every scroll, the normal drop to preserve the keyboard delta, and placement to wait for the latest render. Cancellation discards uncommitted work.
+This model checks a keyboard release with two pending actions, a scroll and a target placement. A task ahead of the scroll in the shared frame can throw. Replacing the keyboard sensor can unlock automatic scrolling before the frame. A competing request must leave the accepted keyboard scroll intact. A second render can replace the first before it commits. The checks require the frame to settle every scroll, the normal drop to preserve the keyboard delta, and placement to wait for the latest render. Cancellation discards uncommitted work.
 
 The [scheduler tests](../../dom/tests/scheduler.test.ts), [geometry tests](../../dom/tests/collision-geometry.test.ts), and [keyboard browser tests](../../../apps/stories/tests/sensor-lifecycle.spec.ts) exercise these interleavings in the implementation.
 

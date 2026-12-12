@@ -14,15 +14,15 @@ Init ==
 
 Release ==
     /\ phase = "dragging" /\ phase' = "draining"
-    /\ locked' = TRUE
-    /\ UNCHANGED <<jobs, frame, queued, applied, latest, committed>>
+    /\ UNCHANGED <<jobs, frame, locked, queued, applied, latest, committed>>
 
-\* Re-enabling AutoScroller before the controller aborts can replace the
-\* keyboard delta in Scroller's shared slot, even after the end key.
-AutoScroll ==
-    /\ phase = "draining" /\ ~locked /\ frame # "done"
-    /\ queued' = "automatic"
-    /\ UNCHANGED <<phase, jobs, frame, locked, applied, latest, committed>>
+\* Even when a sensor is removed or AutoScroller is re-enabled, a competing
+\* request (including one with no scrollable target) cannot take this slot.
+Compete ==
+    /\ phase \in {"dragging", "draining"} /\ frame # "done" /\ locked
+    /\ locked' = FALSE
+    /\ queued' \in IF "scroll" \in jobs THEN {queued} ELSE {"automatic", "none"}
+    /\ UNCHANGED <<phase, jobs, frame, applied, latest, committed>>
 
 Sibling ==
     /\ frame = "queued" /\ frame' \in {"ok", "threw"}
@@ -57,7 +57,7 @@ Cancel ==
     /\ UNCHANGED <<frame, applied, latest, committed>>
 
 Next ==
-    \/ Release \/ AutoScroll \/ Sibling \/ Flush \/ Replace \/ Commit
+    \/ Release \/ Compete \/ Sibling \/ Flush \/ Replace \/ Commit
     \/ CompletePlacement \/ Finish \/ Cancel
     \/ phase \in {"ended", "canceled"} /\ UNCHANGED vars
 

@@ -57,9 +57,19 @@ Stop ==
 \* A normal drop rechecks pending after the last collision placement.
 Finish(cancel) ==
     /\ IF cancel THEN Active ELSE phase = "draining" /\ pending = 0
-    /\ phase' = "ended" /\ ends' = ends + 1 /\ canceled' = cancel
-    /\ pending' = 0 /\ holds' \in SUBSET {1, 2}
-    /\ UNCHANGED <<owner, source, renders, jobs>>
+    /\ phase' = "finishing" /\ canceled' = cancel /\ pending' = 0
+    /\ UNCHANGED <<owner, source, renders, jobs, ends, holds>>
+
+\* An abort listener or cancellation effect can destroy the manager before
+\* dispatch. The old stack can still return, but it no longer owns a source.
+Destroy ==
+    /\ phase = "finishing" /\ phase' = "destroyed" /\ source' = 0
+    /\ UNCHANGED <<owner, renders, jobs, pending, holds, ends, canceled>>
+
+NotifyEnd ==
+    /\ phase \in {"finishing", "destroyed"} /\ source = owner
+    /\ phase' = "ended" /\ ends' = ends + 1 /\ holds' \in SUBSET {1, 2}
+    /\ UNCHANGED <<owner, source, renders, jobs, pending, canceled>>
 
 Resume(id) ==
     /\ id \in holds /\ holds' = holds \ {id}
@@ -76,15 +86,15 @@ Cleanup ==
     /\ UNCHANGED <<owner, source, renders, jobs, pending, ends, canceled>>
 
 Next ==
-    \/ Start \/ CompetingStart \/ Stop \/ Drop \/ Cleanup
+    \/ Start \/ CompetingStart \/ Stop \/ Destroy \/ NotifyEnd \/ Drop \/ Cleanup
     \/ \E ok \in BOOLEAN : BeforeStart(ok) \/ Finish(ok)
     \/ \E id \in renders : Render(id)
     \/ \E id \in Tickets : Accept(id)
     \/ \E id \in jobs : Complete(id)
     \/ \E id \in holds : Resume(id)
-    \/ phase = "idle" /\ owner = 2 /\ UNCHANGED vars
+    \/ (phase = "destroyed" \/ (phase = "idle" /\ owner = 2)) /\ UNCHANGED vars
 
-SourceOwned == source = owner
+SourceOwned == IF phase = "destroyed" THEN source = 0 ELSE source = owner
 EndOnce == ends <= 1 /\ (Active => ends = 0)
 DrainBeforeEnd == (phase \in {"ended", "dropped"} /\ ~canceled) => jobs \cap Tickets = {}
 CountOwnedJobs == pending = (IF Active THEN Cardinality(jobs \cap Tickets) ELSE 0)
