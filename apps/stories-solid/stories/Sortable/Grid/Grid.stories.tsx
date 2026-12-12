@@ -1,4 +1,4 @@
-import type {Meta, StoryObj} from 'storybook-solidjs';
+import type {Meta, StoryObj} from '../../../.storybook/solid';
 
 import App from './GridSortableApp';
 import gridSortableSource from './GridSortableApp.tsx?raw';

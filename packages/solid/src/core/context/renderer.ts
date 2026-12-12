@@ -1,4 +1,4 @@
-import {createEffect, createSignal} from 'solid-js';
+import {createEffect, createSignal, onCleanup} from 'solid-js';
 
 import type {DragDropManager} from '@dnd-kit/dom';
 
@@ -12,13 +12,15 @@ export function useRenderer(): {
   let rendering: Promise<void> | null = null;
   let resolver: (() => void) | null = null;
 
-  createEffect(
-    () => transitionCount(),
-    () => {
-      resolver?.();
-      rendering = null;
-    }
-  );
+  function finishRendering() {
+    resolver?.();
+    resolver = null;
+    rendering = null;
+  }
+
+  createEffect(transitionCount, finishRendering);
+  // A provider can unmount before Solid commits the pending update.
+  onCleanup(finishRendering);
 
   return {
     renderer: {
@@ -33,8 +35,11 @@ export function useRenderer(): {
         });
       }
 
-      callback();
-      setTransitionCount((c) => c + 1);
+      try {
+        callback();
+      } finally {
+        setTransitionCount((c) => c + 1);
+      }
     },
   };
 }

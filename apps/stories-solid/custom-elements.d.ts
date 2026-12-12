@@ -1,6 +1,6 @@
-import "solid-js";
+import '@solidjs/web';
 
-declare module "solid-js" {
+declare module '@solidjs/web' {
   namespace JSX {
     // Allow specific data-* attributes on all elements (native and custom)
     interface DOMAttributes<T> {

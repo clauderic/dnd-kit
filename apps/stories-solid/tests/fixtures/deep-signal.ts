@@ -1,4 +1,4 @@
-import {batch, createRoot, createSignal, createRenderEffect} from 'solid-js';
+import {createRoot, createSignal, createRenderEffect, flush} from 'solid-js';
 import {useDeepSignal} from '@dnd-kit/solid/hooks';
 import {
   format,
@@ -16,24 +16,27 @@ install((host, view) =>
     const read = (key: string) =>
       (tracked() as Record<string, unknown> | null)?.[key];
 
-    createRenderEffect(() => {
-      void revision();
-      host.textContent = visible() ? format(read(property())) : 'hidden';
-    });
+    createRenderEffect(
+      () => {
+        void revision();
+        return visible() ? format(read(property())) : 'hidden';
+      },
+      (text) => {
+        host.textContent = text;
+      }
+    );
 
     return {
       update(view: Partial<SignalView>) {
-        batch(() => {
-          if ('target' in view) setTarget(() => view.target);
-          if ('visible' in view) setVisible(view.visible!);
-          if ('property' in view) setProperty(view.property!);
-        });
+        if ('target' in view) setTarget(() => view.target);
+        if ('visible' in view) setVisible(view.visible!);
+        if ('property' in view) setProperty(view.property!);
       },
       read,
       rerender: () => {
         setRevision((value) => value + 1);
       },
-      flush: () => Promise.resolve(),
+      flush: async () => flush(),
       destroy: dispose,
     };
   })

@@ -1,7 +1,9 @@
 import '@dnd-kit/stories-shared/register';
+import {renderToCanvas} from './solid';
 import {withCodeSandbox} from '@dnd-kit/storybook-addon-codesandbox/decorator-dom';
 
 const preview = {
+  renderToCanvas,
   decorators: [withCodeSandbox],
   parameters: {
     codesandbox: {
@@ -21,13 +23,13 @@ const preview = {
         ].join('\n'),
         'src/index.js': [
           "import './styles.css';",
-          "import {render} from 'solid-js/web';",
+          "import {render} from '@solidjs/web';",
           "import App from './App';",
           "",
           "render(App, document.getElementById('app'));",
         ].join('\n'),
         '.babelrc': JSON.stringify(
-          {presets: ['babel-preset-solid']},
+          {plugins: ['@solidjs/babel-plugin']},
           null,
           2
         ),
@@ -35,7 +37,7 @@ const preview = {
           {
             compilerOptions: {
               jsx: 'preserve',
-              jsxImportSource: 'solid-js',
+              jsxImportSource: '@solidjs/web',
               noEmit: true,
             },
           },
@@ -52,12 +54,16 @@ const preview = {
               '@dnd-kit/solid': 'beta',
               '@dnd-kit/helpers': 'beta',
               '@dnd-kit/collision': 'beta',
-              'babel-preset-solid': 'latest',
-              'solid-js': '^1.9.0',
+              '@solidjs/web': '^2.0.3',
+              'solid-js': '^2.0.3',
+              '@babel/core': '^7.23.3',
+              '@solidjs/babel-plugin': '^2.0.2',
+              // CodeSandbox resolves the Babel plugin's optional peer eagerly.
+              '@tsrx/core': '0.1.63',
             },
             devDependencies: {
-              '@babel/core': '7.2.0',
               'parcel-bundler': '^1.6.1',
+              typescript: '^5.7.3',
             },
           },
           null,
@@ -76,6 +82,7 @@ const preview = {
           [
             'Basic setup',
             'Drag handles',
+            'Drag overlay',
           ],
           'Droppable',
           'Sortable',

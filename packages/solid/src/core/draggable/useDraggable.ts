@@ -29,16 +29,15 @@ export function useDraggable<T extends Data = Data>(
   );
   const trackedDraggable = useDeepSignal(() => draggable);
 
-  const [element, setElement] = createSignal<Element | undefined>(
-    input.element
-  );
-  const [handle, setHandle] = createSignal<Element | undefined>(input.handle);
+  const [element, setElement] = createSignal(() => input.element);
+  const [handle, setHandle] = createSignal(() => input.handle);
 
   createEffect(
     () => ({
-      el: element(),
-      h: handle(),
+      element: element(),
+      handle: handle(),
       id: input.id,
+      type: input.type,
       disabled: input.disabled,
       alignment: input.alignment,
       plugins: input.plugins,
@@ -46,20 +45,18 @@ export function useDraggable<T extends Data = Data>(
       sensors: input.sensors,
       data: input.data,
     }),
-    ({el, h, id, disabled, alignment, plugins, modifiers, sensors, data}) => {
-      if (el) draggable.element = el;
-      if (h) draggable.handle = h;
+    (next) => {
+      draggable.element = next.element;
+      draggable.handle = next.handle;
 
-      draggable.id = id;
-      draggable.disabled = disabled ?? false;
-      draggable.alignment = alignment;
-      draggable.plugins = plugins;
-      draggable.modifiers = modifiers;
-      draggable.sensors = sensors;
-
-      if (data) {
-        draggable.data = data;
-      }
+      draggable.id = next.id;
+      draggable.type = next.type;
+      draggable.disabled = next.disabled ?? false;
+      draggable.alignment = next.alignment;
+      draggable.plugins = next.plugins;
+      draggable.modifiers = next.modifiers;
+      draggable.sensors = next.sensors;
+      if (next.data) draggable.data = next.data;
     }
   );
 
