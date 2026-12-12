@@ -137,6 +137,68 @@ describe('scroll cleanup', () => {
     expect(tracker.current.isLocked()).toBe(true);
   });
 
+  for (const scenario of [
+    'auto-scroll',
+    'failed scroll',
+    'frame reentry',
+    'synchronous fallback',
+  ]) {
+    it(`preserves an accepted keyboard scroll during ${scenario}`, async () => {
+      class KeyEvent extends Event {}
+      Object.assign(window, {KeyboardEvent: KeyEvent});
+      const manager = new DragDropManager();
+      const source = new Draggable({id: 'source', register: false}, manager);
+      source.register();
+      const {plugins} = (manager as unknown as DOMManager).registry;
+      const scroller = plugins.register(Scroller);
+      const element = scrollable();
+      scroller.getScrollableElements = () => new Set([element]);
+      const ends: number[] = [];
+      manager.monitor.addEventListener('dragend', () => {
+        ends.push(element.scrollTop);
+      });
+
+      try {
+        manager.actions.start({
+          source,
+          coordinates: {x: 50, y: 50},
+          event: new KeyEvent('keydown'),
+        });
+        await manager.renderer.rendering;
+        // Unlock downward auto-scrolling at half depth into the edge zone.
+        manager.actions.move({to: {x: 50, y: 90}});
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        const synchronous = scenario === 'synchronous fallback';
+        if (synchronous)
+          Reflect.deleteProperty(globalThis, 'requestAnimationFrame');
+        const release = () => {
+          manager.actions.move({by: {x: 0, y: 2}});
+          if (synchronous) manager.actions.move({by: {x: 0, y: 2}});
+          manager.actions.stop();
+        };
+        if (scenario === 'frame reentry') {
+          // The keyboard command schedules a second callback while the
+          // current frame still has a coalesced automatic scroll to flush.
+          scheduler.schedule(release);
+          expect(scroller.scroll()).toBe(true);
+          frames.shift()!();
+        } else {
+          release();
+        }
+        if (scenario === 'auto-scroll') plugins.register(AutoScroller);
+        if (scenario === 'failed scroll') {
+          expect(scroller.scroll({by: {x: 1, y: 0}})).toBe(false);
+        }
+        if (!synchronous) frames.shift()!();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        // Each accepted command scrolls 25px, twice the automatic step.
+        expect(ends).toEqual([synchronous ? 100 : 75]);
+      } finally {
+        manager.destroy();
+      }
+    });
+  }
+
   for (const scenario of ['drop', 'cancel', 'unrelated task failure']) {
     it(`handles keyboard scrolling on same-frame release (${scenario})`, async () => {
       const canceled = scenario === 'cancel';

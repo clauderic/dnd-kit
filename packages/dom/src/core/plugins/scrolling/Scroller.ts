@@ -113,8 +113,11 @@ export class Scroller extends CorePlugin<DragDropManager> {
       // Prevent the move event if we can scroll to the new coordinates
       if (this.scroll({by: event.by})) {
         event.preventDefault();
-        // The keyboard command is complete once its scroll has been applied.
-        return this.#meta?.completion;
+        // A later scroll can coalesce automatic steps, but must not replace
+        // an accepted keyboard command. The fallback scheduler runs inline.
+        const meta = this.#meta;
+        if (meta?.state === 'queued') meta.state = 'accepted';
+        return meta?.completion;
       }
     });
 
@@ -136,17 +139,21 @@ export class Scroller extends CorePlugin<DragDropManager> {
   }
 
   #meta?: {
+    state: 'queued' | 'accepted' | 'applied';
     element: Element;
     by: Coordinates;
     completion?: Promise<void>;
   };
 
   #scroll = () => {
-    if (!this.#meta) {
+    // A request made during a flush can schedule this callback for the next
+    // frame while the current frame still contains it.
+    if (!this.#meta || this.#meta.state === 'applied') {
       return;
     }
 
     const {element, by} = this.#meta;
+    this.#meta.state = 'applied';
 
     if (by.y) element.scrollTop += by.y;
     if (by.x) element.scrollLeft += by.x;
@@ -158,6 +165,7 @@ export class Scroller extends CorePlugin<DragDropManager> {
   ): boolean => {
     if (
       this.disabled ||
+      this.#meta?.state === 'accepted' ||
       this.manager.dragOperation.controller?.signal.aborted
     ) {
       return false;
@@ -227,6 +235,7 @@ export class Scroller extends CorePlugin<DragDropManager> {
               }
 
               this.#meta = {
+                state: 'queued',
                 element: scrollableElement,
                 by: {
                   x: scrollLeftBy,
