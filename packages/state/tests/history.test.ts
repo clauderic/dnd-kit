@@ -1,5 +1,5 @@
 import {expect, it} from 'bun:test';
-import {effect, snapshot, ValueHistory} from '@dnd-kit/state';
+import {effect, snapshot, ValueHistory} from '../src/index';
 
 it('snapshots history fields inherited through an intermediate override', () => {
   class Intermediate extends ValueHistory<number> {
