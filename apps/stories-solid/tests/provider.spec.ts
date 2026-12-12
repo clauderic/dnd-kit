@@ -31,3 +31,14 @@ test('updates and clears reactive element inputs', async ({page}) => {
   const result = await page.evaluate(() => window.testElementInputs());
   expect(result).toEqual({initial: true, updated: true, cleared: true});
 });
+
+test('tracks signals inside stable sortable options', async ({page}) => {
+  const result = await page.evaluate(() => window.testSortableOptions());
+  expect(result).toEqual({
+    dragDisabled: true,
+    dropDisabled: true,
+    updatedDuration: 400,
+    feedback: 'clone',
+    keepsDefaults: true,
+  });
+});

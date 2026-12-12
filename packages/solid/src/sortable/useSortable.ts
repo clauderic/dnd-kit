@@ -1,6 +1,10 @@
 import {type Data} from '@dnd-kit/abstract';
 import type {SortableInput} from '@dnd-kit/dom/sortable';
-import {resolveSortableTransition, Sortable} from '@dnd-kit/dom/sortable';
+import {
+  resolveSortablePlugins,
+  resolveSortableTransition,
+  Sortable,
+} from '@dnd-kit/dom/sortable';
 import {batch} from '@dnd-kit/state';
 import {createEffect, createSignal} from 'solid-js';
 
@@ -36,6 +40,8 @@ export function useSortable<T extends Data = Data>(input: UseSortableInput<T>) {
   const [source, setSource] = createSignal(() => input.source);
   const [target, setTarget] = createSignal(() => input.target);
 
+  // Read nested getters and plugin callbacks here. Solid does not track
+  // reads made by the sortable setters in the effect's apply phase.
   createEffect(
     () => ({
       element: element(),
@@ -43,15 +49,15 @@ export function useSortable<T extends Data = Data>(input: UseSortableInput<T>) {
       source: source(),
       target: target(),
       id: input.id,
-      disabled: input.disabled,
+      disabled: readDisabled(input.disabled),
       alignment: input.alignment,
-      plugins: input.plugins,
+      plugins: resolveSortablePlugins(input.plugins),
       modifiers: input.modifiers,
       sensors: input.sensors,
       accept: input.accept,
       type: input.type,
       collisionPriority: input.collisionPriority,
-      transition: input.transition,
+      transition: resolveSortableTransition(input.transition),
       collisionDetector: input.collisionDetector,
       data: input.data,
     }),
@@ -70,7 +76,7 @@ export function useSortable<T extends Data = Data>(input: UseSortableInput<T>) {
       sortable.accept = next.accept;
       sortable.type = next.type;
       sortable.collisionPriority = next.collisionPriority;
-      sortable.transition = resolveSortableTransition(next.transition);
+      sortable.transition = next.transition;
       sortable.collisionDetector = next.collisionDetector;
       if (next.data) sortable.data = next.data;
     }
@@ -112,5 +118,14 @@ export function useSortable<T extends Data = Data>(input: UseSortableInput<T>) {
     handleRef: setHandle,
     sourceRef: setSource,
     targetRef: setTarget,
+  };
+}
+
+function readDisabled(disabled: UseSortableInput['disabled']) {
+  if (disabled == null || typeof disabled === 'boolean') return disabled;
+
+  return {
+    draggable: disabled.draggable,
+    droppable: disabled.droppable,
   };
 }
