@@ -1,18 +1,21 @@
 import type {Coordinates} from '@dnd-kit/geometry';
 
-import {getScrollPosition} from './getScrollPosition.ts';
+import {getScrollBounds, type ScrollPosition} from './getScrollPosition.ts';
 
-export function canScroll(scrollableElement: Element, by?: Coordinates) {
-  const {isTop, isBottom, isLeft, isRight, x, y, maxX, maxY} =
-    getScrollPosition(scrollableElement);
-  const delta = by ?? {x: 0, y: 0};
-  const nextX = x + delta.x;
-  const nextY = y + delta.y;
+export function canScroll(
+  scrollableElement: Element,
+  by?: Coordinates,
+  scrollPosition?: ScrollPosition
+) {
+  const {isTop, isBottom, isLeft, isRight, position} =
+    scrollPosition ?? getScrollBounds(scrollableElement);
+  const nextX = position.current.x + (by?.x ?? 0);
+  const nextY = position.current.y + (by?.y ?? 0);
 
-  const top = !isTop && nextY > 0;
-  const bottom = !isBottom && nextY < maxY;
-  const left = !isLeft && nextX > 0;
-  const right = !isRight && nextX < maxX;
+  const top = !isTop && nextY > position.min.y;
+  const bottom = !isBottom && nextY < position.max.y;
+  const left = !isLeft && nextX > position.min.x;
+  const right = !isRight && nextX < position.max.x;
 
   return {
     top,

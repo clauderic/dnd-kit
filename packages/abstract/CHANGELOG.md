@@ -1,5 +1,41 @@
 # @dnd-kit/abstract
 
+## 0.5.4
+
+### Patch Changes
+
+- [#2192](https://github.com/clauderic/dnd-kit/pull/2192) [`8928388`](https://github.com/clauderic/dnd-kit/commit/89283883d53acea07c0747ddca1f0f59b77690b4) Thanks [@cpruijsen](https://github.com/cpruijsen)! - Register and unregister entities in constant time. `EntityRegistry` no longer copies its map and scans every entry on each call, so mounting or unmounting n entities is linear instead of quadratic. Readers are still notified on every change and still iterate a stable snapshot.
+
+- Updated dependencies []:
+  - @dnd-kit/geometry@0.5.4
+  - @dnd-kit/state@0.5.4
+
+## 0.5.3
+
+### Patch Changes
+
+- Updated dependencies [[`5fdff86`](https://github.com/clauderic/dnd-kit/commit/5fdff86cad4e18ce8a0990581762c4dfa7d9fd88)]:
+  - @dnd-kit/state@0.5.3
+  - @dnd-kit/geometry@0.5.3
+
+## 0.5.2
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @dnd-kit/geometry@0.5.2
+  - @dnd-kit/state@0.5.2
+
+## 0.5.1
+
+### Patch Changes
+
+- [#2149](https://github.com/clauderic/dnd-kit/pull/2149) [`69987d5`](https://github.com/clauderic/dnd-kit/commit/69987d50452b18eeb47881c626c2ebdc5871c5a7) Thanks [@ManiShah7](https://github.com/ManiShah7)! - Fix stale `initialIndex` and `initialGroup` on `Sortable` in `onBeforeDragStart` after the item has moved. Add an `initializationPending` getter to the drag operation status.
+
+- Updated dependencies []:
+  - @dnd-kit/geometry@0.5.1
+  - @dnd-kit/state@0.5.1
+
 ## 0.5.0
 
 ### Patch Changes

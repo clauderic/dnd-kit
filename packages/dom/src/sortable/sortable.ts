@@ -1,7 +1,10 @@
 import {batch, signal, untracked, WeakStore} from '@dnd-kit/state';
-import type {CollisionPriority, Customizable, Modifiers, Plugins} from '@dnd-kit/abstract';
 import type {
+  CollisionPriority,
+  Customizable,
   Data,
+  Modifiers,
+  Plugins,
   PluginConstructor,
   Type,
   UniqueIdentifier,
@@ -223,7 +226,7 @@ export class Sortable<T extends Data = Data> {
             const status = this.manager?.dragOperation.status;
 
             if (
-              status?.initializing &&
+              status?.initializationPending &&
               this.id === this.manager?.dragOperation.source?.id
             ) {
               store.clear(this.manager);

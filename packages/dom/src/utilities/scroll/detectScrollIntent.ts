@@ -1,8 +1,6 @@
 import type {Axis, Coordinates} from '@dnd-kit/geometry';
 
-import {getScrollPosition} from './getScrollPosition.ts';
-import {getBoundingRectangle} from '../bounding-rectangle/getBoundingRectangle.ts';
-import {getViewportBoundingRectangle} from '../bounding-rectangle/getViewportBoundingRectangle.ts';
+import {getScrollPosition, type ScrollPosition} from './getScrollPosition.ts';
 import {getFrameTransform} from '../frame/getFrameTransform.ts';
 import {getComputedStyles} from '../styles/getComputedStyles.ts';
 import {parseTransform} from '../transform/parseTransform.ts';
@@ -34,14 +32,11 @@ export function detectScrollIntent(
   intent?: ScrollIntent,
   acceleration = 25,
   thresholdPercentage = defaultThreshold,
-  tolerance = defaultTolerance
+  tolerance = defaultTolerance,
+  scrollPosition: ScrollPosition = getScrollPosition(scrollableElement)
 ) {
   const {x, y} = coordinates;
-  const {isViewport, isTop, isBottom, isLeft, isRight} =
-    getScrollPosition(scrollableElement);
-  const rect = isViewport
-    ? getViewportBoundingRectangle(scrollableElement)
-    : getBoundingRectangle(scrollableElement);
+  const {rect, isTop, isBottom, isLeft, isRight} = scrollPosition;
   const frame = getFrameTransform(scrollableElement);
   const transform = parseTransform(getComputedStyles(scrollableElement, true));
   const invertedX = (transform?.scaleX ?? 1) < 0;

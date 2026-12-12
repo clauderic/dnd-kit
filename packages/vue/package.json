@@ -1,6 +1,6 @@
 {
   "name": "@dnd-kit/vue",
-  "version": "0.5.0",
+  "version": "0.5.4",
   "main": "./index.cjs",
   "module": "./index.js",
   "type": "module",
@@ -63,18 +63,18 @@
     "clean": "rm -rf .turbo && rm -rf node_modules && rm -rf dist"
   },
   "dependencies": {
-    "@dnd-kit/abstract": "^0.5.0",
-    "@dnd-kit/dom": "^0.5.0",
-    "@dnd-kit/state": "^0.5.0",
+    "@dnd-kit/abstract": "^0.5.4",
+    "@dnd-kit/dom": "^0.5.4",
+    "@dnd-kit/state": "^0.5.4",
     "tslib": "^2.6.2"
   },
   "peerDependencies": {
     "vue": "^3.5.0"
   },
   "devDependencies": {
-    "tsup": "8.3.0",
+    "tsup": "8.4.0",
     "typescript": "^5.5.2",
-    "vue": "^3.5.0"
+    "vue": "^3.5.42"
   },
   "publishConfig": {
     "access": "public"

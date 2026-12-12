@@ -1,5 +1,33 @@
 # @dnd-kit/geometry
 
+## 0.5.4
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @dnd-kit/state@0.5.4
+
+## 0.5.3
+
+### Patch Changes
+
+- Updated dependencies [[`5fdff86`](https://github.com/clauderic/dnd-kit/commit/5fdff86cad4e18ce8a0990581762c4dfa7d9fd88)]:
+  - @dnd-kit/state@0.5.3
+
+## 0.5.2
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @dnd-kit/state@0.5.2
+
+## 0.5.1
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @dnd-kit/state@0.5.1
+
 ## 0.5.0
 
 ### Patch Changes

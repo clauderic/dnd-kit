@@ -106,7 +106,9 @@ export class Feedback extends Plugin<DragDropManager, FeedbackOptions> {
       | StyleInjector
       | undefined;
 
-    const unregisterStyles = styleInjector?.register(CSS_RULES);
+    // These rules only match `data-dnd-*` attributes, so they can stay injected
+    // between drags instead of being added and removed on every drag.
+    const unregisterStyles = styleInjector?.register(CSS_RULES, {retain: true});
 
     const originalDestroy = this.destroy.bind(this);
     this.destroy = () => {
@@ -444,9 +446,17 @@ export class Feedback extends Plugin<DragDropManager, FeedbackOptions> {
         placeholder,
         clone ? placeholderState?.updateChildren : undefined
       );
+    }
+
+    if (
+      placeholder ||
+      (feedback === 'move' &&
+        feedbackElement === element &&
+        supportsPopover(feedbackElement))
+    ) {
       documentMutationObserver = createDocumentMutationObserver(
         element,
-        placeholder,
+        placeholder ?? null,
         feedbackElement
       );
     }

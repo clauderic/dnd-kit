@@ -1,7 +1,7 @@
 {
   "name": "@dnd-kit/collision",
   "type": "module",
-  "version": "0.5.0",
+  "version": "0.5.4",
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -26,17 +26,17 @@
     "clean": "rm -rf .turbo && rm -rf node_modules && rm -rf dist"
   },
   "dependencies": {
-    "@dnd-kit/abstract": "^0.5.0",
-    "@dnd-kit/geometry": "^0.5.0",
+    "@dnd-kit/abstract": "^0.5.4",
+    "@dnd-kit/geometry": "^0.5.4",
     "tslib": "^2.6.2"
   },
   "devDependencies": {
-    "@dnd-kit/state": "^0.5.0",
+    "@dnd-kit/state": "^0.5.4",
     "@types/react": "^18.0.9",
     "@types/react-dom": "^18.0.4",
     "eslint": "^8.38.0",
     "@dnd-kit/eslint-config": "*",
-    "tsup": "8.3.0",
+    "tsup": "8.4.0",
     "typescript": "^5.5.2"
   },
   "publishConfig": {

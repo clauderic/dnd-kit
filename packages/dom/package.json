@@ -1,6 +1,6 @@
 {
   "name": "@dnd-kit/dom",
-  "version": "0.5.0",
+  "version": "0.5.4",
   "type": "module",
   "main": "./index.cjs",
   "module": "./index.js",
@@ -75,17 +75,17 @@
     "clean": "rm -rf .turbo && rm -rf node_modules && rm -rf dist"
   },
   "dependencies": {
-    "@dnd-kit/abstract": "^0.5.0",
-    "@dnd-kit/collision": "^0.5.0",
-    "@dnd-kit/geometry": "^0.5.0",
-    "@dnd-kit/state": "^0.5.0",
+    "@dnd-kit/abstract": "^0.5.4",
+    "@dnd-kit/collision": "^0.5.4",
+    "@dnd-kit/geometry": "^0.5.4",
+    "@dnd-kit/state": "^0.5.4",
     "tslib": "^2.6.2"
   },
   "devDependencies": {
     "@dnd-kit/eslint-config": "*",
     "bun-types": "^1.2.15",
     "eslint": "^8.38.0",
-    "tsup": "8.3.0",
+    "tsup": "8.4.0",
     "typescript": "^5.5.2"
   },
   "publishConfig": {

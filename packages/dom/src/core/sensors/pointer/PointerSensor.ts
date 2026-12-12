@@ -115,6 +115,7 @@ export class PointerSensor extends Sensor<
     super(manager);
 
     this.handleCancel = this.handleCancel.bind(this);
+    this.handlePointerUp = this.handlePointerUp.bind(this);
     this.handleKeyDown = this.handleKeyDown.bind(this);
   }
 
@@ -153,14 +154,19 @@ export class PointerSensor extends Sensor<
         }
       }
 
+      const unpatchWindows: CleanupFunction[] = [];
+
       for (const target of targets) {
         if (!target) continue;
 
-        patchWindow(target.ownerDocument.defaultView);
+        unpatchWindows.push(patchWindow(target.ownerDocument.defaultView));
         target.addEventListener('pointerdown', listener, {signal});
       }
 
-      return () => controller.abort();
+      return () => {
+        controller.abort();
+        unpatchWindows.forEach((unpatchWindow) => unpatchWindow());
+      };
     });
 
     return unbind;
@@ -215,30 +221,33 @@ export class PointerSensor extends Sensor<
     controller.signal.onabort = () => this.handleCancel(event);
     this.controller = controller;
 
+    // Only follow the pointer that started the interaction, so that other
+    // pointers (such as a second finger on a touch screen) cannot move,
+    // drop or cancel the drag operation.
     const {pointerId} = event;
+    const forPointer =
+      (listener: (event: PointerEvent) => void) => (event: PointerEvent) => {
+        if (this.controller === controller && event.pointerId === pointerId) {
+          listener(event);
+        }
+      };
+
     const documents = getDocuments();
     const unbindListeners = this.listeners.bind(documents, [
       {
         type: 'pointermove',
-        listener: (event: PointerEvent) => {
-          if (event.pointerId === pointerId)
-            this.handlePointerMove(event, source);
-        },
+        listener: forPointer((event) => this.handlePointerMove(event, source)),
       },
       {
         type: 'pointerup',
-        listener: (event: PointerEvent) => {
-          if (event.pointerId === pointerId) this.handlePointerUp(event);
-        },
+        listener: forPointer(this.handlePointerUp),
         options: {
           capture: true,
         },
       },
       {
         type: 'pointercancel',
-        listener: (event: PointerEvent) => {
-          if (event.pointerId === pointerId) this.handleCancel(event);
-        },
+        listener: forPointer(this.handleCancel),
         // A child stopping propagation must not strand a pending activation.
         options: {capture: true},
       },
@@ -270,7 +279,7 @@ export class PointerSensor extends Sensor<
   protected handleMove = () => {
     const {event, coordinates: to} = this.latest;
 
-    if (!event || !to) {
+    if (!event || !to || !this.manager.dragOperation.status.dragging) {
       return;
     }
 
@@ -279,12 +288,18 @@ export class PointerSensor extends Sensor<
   };
 
   protected handlePointerMove(event: PointerEvent, source: Draggable) {
-    if (this.controller?.activated === false) {
-      this.controller?.onEvent(event);
-      return;
-    }
+    const activation = this.controller;
+    if (activation?.activated === false) activation.onEvent(event);
 
-    if (this.manager.dragOperation.status.dragging) {
+    const {controller, status} = this.manager.dragOperation;
+    if (
+      activation !== this.controller ||
+      !this.#drag ||
+      this.#drag !== controller
+    )
+      return;
+
+    if (status.initializing || status.dragging) {
       const coordinates = getEventCoordinates(event);
       const offset = getFrameTransform(source.element);
 
@@ -297,7 +312,9 @@ export class PointerSensor extends Sensor<
       this.latest.event = event;
       this.latest.coordinates = coordinates;
 
-      scheduler.schedule(this.handleMove);
+      if (status.dragging) {
+        scheduler.schedule(this.handleMove);
+      }
     }
   }
 
@@ -309,6 +326,27 @@ export class PointerSensor extends Sensor<
     event.preventDefault();
     event.stopPropagation();
 
+    const canceled = !dragOperation.status.initialized;
+    const ownerDocument = getDocument(event.target);
+    const ownerWindow = ownerDocument.defaultView;
+
+    if (!canceled && ownerWindow) {
+      const suppressClick = (clickEvent: MouseEvent) => {
+        if (clickEvent.target === ownerDocument.body && clickEvent.detail > 0) {
+          clickEvent.preventDefault();
+          clickEvent.stopImmediatePropagation();
+        }
+      };
+
+      ownerWindow.addEventListener('click', suppressClick, true);
+
+      // Suppress the body-targeted click following a drop before it
+      // reaches document-level outside-click handlers.
+      ownerWindow.setTimeout(() => {
+        ownerWindow.removeEventListener('click', suppressClick, true);
+      }, 0);
+    }
+
     try {
       // A pointerup can arrive before the scheduled frame. Consume the last
       // move once, so the normal drop drains its handlers and final placement.
@@ -316,7 +354,7 @@ export class PointerSensor extends Sensor<
     } finally {
       this.cleanup();
       if (drag === dragOperation.controller) {
-        actions.stop({event, canceled: !dragOperation.status.initialized});
+        actions.stop({event, canceled});
       }
     }
   }
@@ -402,6 +440,14 @@ export class PointerSensor extends Sensor<
     ]);
 
     this.#cleanup.add(unbind);
+
+    // Flush the latest coordinates once the drag operation starts,
+    // in case pointer moves were recorded while it was initializing.
+    this.#cleanup.add(
+      manager.monitor.addEventListener('dragstart', () => {
+        if (this.latest.event) scheduler.schedule(this.handleMove);
+      })
+    );
   }
 
   protected handleCancel(event: Event) {
@@ -454,16 +500,40 @@ function preventDefault(event: Event) {
 
 function noop() {}
 
-const windows = new WeakSet<Window>();
+const windows = new WeakMap<Window, number>();
 
-function patchWindow(window: Window | null) {
-  if (!window || windows.has(window)) {
-    return;
+function patchWindow(window: Window | null): CleanupFunction {
+  if (!window) {
+    return () => {};
   }
 
-  window.addEventListener('touchmove', noop, {
-    capture: false,
-    passive: false,
-  });
-  windows.add(window);
+  const count = windows.get(window) ?? 0;
+
+  if (count === 0) {
+    window.addEventListener('touchmove', noop, {
+      capture: false,
+      passive: false,
+    });
+  }
+
+  windows.set(window, count + 1);
+
+  let released = false;
+
+  return () => {
+    if (released) {
+      return;
+    }
+
+    released = true;
+
+    const currentCount = windows.get(window) ?? 0;
+
+    if (currentCount <= 1) {
+      windows.delete(window);
+      window.removeEventListener('touchmove', noop, {capture: false});
+    } else {
+      windows.set(window, currentCount - 1);
+    }
+  };
 }
