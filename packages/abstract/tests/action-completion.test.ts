@@ -414,18 +414,31 @@ describe('Action completion', () => {
     expect(finished).toBe(true);
   });
 
-  it('reads rendering once for a successful target action without returned work', async () => {
-    const {manager} = await setup();
+  it('waits for a render that replaces a synchronous dragover commit', async () => {
+    const {manager, ends} = await setup();
     manager.collisionObserver.disable();
-    let renders = 0;
-    manager.renderer = {
-      get rendering() {
-        renders++;
-        return Promise.resolve();
-      },
-    };
-    await manager.actions.setDropTarget('B');
-    expect(renders).toBe(1);
+    const first = deferred();
+    const replacement = deferred();
+    manager.monitor.addEventListener('dragover', () => {
+      manager.renderer = {rendering: first.promise};
+    });
+    let complete = false;
+    const action = manager.actions.setDropTarget('B').then(() => {
+      complete = true;
+    });
+    manager.actions.stop();
+    manager.renderer = {rendering: replacement.promise};
+    first.resolve();
+    await flush();
+    expect(complete).toBe(false);
+    expect(ends).toHaveLength(0);
+
+    replacement.resolve();
+    await action;
+    await flush();
+    expect(complete).toBe(true);
+    expect(ends).toHaveLength(1);
+    expect(ends[0].operation.target?.id).toBe('B');
   });
 
   it('reads rendering again after returned target work finishes', async () => {

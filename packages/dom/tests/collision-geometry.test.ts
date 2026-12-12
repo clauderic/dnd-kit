@@ -189,6 +189,38 @@ describe('Controlled collision geometry commits', () => {
     expect(test.manager.dragOperation.status.idle).toBe(true);
   });
 
+  it('withholds intermediate collisions when a synchronous placement render is replaced', async () => {
+    const test = await setup();
+    const first = deferred();
+    const replacement = deferred();
+    let rendering = first.promise;
+    test.manager.monitor.addEventListener('dragover', (event) => {
+      if (event.operation.target?.id === 'B') {
+        test.manager.renderer = {
+          get rendering() {
+            return rendering;
+          },
+        };
+      }
+    });
+
+    const action = test.manager.actions.setDropTarget('B');
+    test.manager.actions.stop();
+    test.commit([200, 0, 400]);
+    rendering = replacement.promise;
+    first.resolve();
+    await flush();
+    expect(test.collisions).toEqual([]);
+    expect(test.ends).toEqual([]);
+
+    test.commit([200, 400, 0]);
+    replacement.resolve();
+    await action;
+    await flush();
+    expect(test.collisions).toEqual([['C']]);
+    expect(test.ends).toEqual([{target: 'C', canceled: false}]);
+  });
+
   it('waits for plain async placement handlers before measuring their final layout', async () => {
     const test = await setup();
     const placement = deferred();

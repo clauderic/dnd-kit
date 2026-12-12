@@ -152,15 +152,12 @@ export async function finishAction(
   const results = await Promise.allSettled(
     work ? [work, rendering] : [rendering]
   );
-  // Returned work may start another commit. A rejected render may also have
-  // been replaced while it was pending. Successful synchronous actions already
-  // finished their render and measurement in the first pass.
-  if (work || results.some((result) => result.status === 'rejected')) {
-    try {
-      await render();
-    } catch (reason) {
-      results.push({status: 'rejected', reason});
-    }
+  // Even a synchronous listener can start a render that is replaced while
+  // pending. Keep collision delivery closed through the latest commit.
+  try {
+    await render();
+  } catch (reason) {
+    results.push({status: 'rejected', reason});
   }
   for (const result of results) {
     if (result.status === 'rejected') throw result.reason;
