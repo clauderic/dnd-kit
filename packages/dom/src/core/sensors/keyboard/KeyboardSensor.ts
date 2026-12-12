@@ -85,6 +85,7 @@ export class KeyboardSensor extends Sensor<
     super(manager);
   }
 
+  #unbindKeyDown?: CleanupFunction;
   #cleanupFunctions: CleanupFunction[] = [];
 
   protected listeners = new Listeners();
@@ -176,15 +177,13 @@ export class KeyboardSensor extends Sensor<
     if (controller.signal.aborted) return;
 
     const sourceDocument = getDocument(element);
+    this.#unbindKeyDown = this.listeners.bind(sourceDocument, {
+      type: 'keydown',
+      listener: (event: KeyboardEvent) =>
+        this.handleKeyDown(event, source, options),
+      options: {capture: true},
+    });
     this.#cleanupFunctions.push(
-      this.listeners.bind(sourceDocument, [
-        {
-          type: 'keydown',
-          listener: (event: KeyboardEvent) =>
-            this.handleKeyDown(event, source, options),
-          options: {capture: true},
-        },
-      ]),
       this.listeners.bind(controller.signal, {
         type: 'abort',
         listener: () => this.cleanup(),
@@ -223,8 +222,9 @@ export class KeyboardSensor extends Sensor<
   }
 
   protected handleEnd(event: Event, canceled: boolean) {
-    // Keep auto-scrolling disabled until abort signals that the last accepted
-    // keyboard scroll has finished or the drag has been canceled.
+    // Stop capturing keys before stop() can dispatch more events. Keep auto-
+    // scrolling disabled until the controller releases the accepted scroll.
+    this.#releaseInput();
     this.manager.actions.stop({event, canceled});
   }
 
@@ -282,9 +282,17 @@ export class KeyboardSensor extends Sensor<
     }
   }
 
+  #releaseInput() {
+    const unbind = this.#unbindKeyDown;
+    this.#unbindKeyDown = undefined;
+    unbind?.();
+  }
+
   protected cleanup() {
-    this.#cleanupFunctions.forEach((cleanup) => cleanup());
+    this.#releaseInput();
+    const cleanups = this.#cleanupFunctions;
     this.#cleanupFunctions = [];
+    cleanups.forEach((cleanup) => cleanup());
   }
 
   public destroy() {

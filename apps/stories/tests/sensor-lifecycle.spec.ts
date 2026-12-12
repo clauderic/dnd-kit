@@ -452,3 +452,58 @@ test('keyboard release keeps automatic scrolling disabled through the last accep
     restored: true,
   });
 });
+
+for (const cancel of [false, true]) {
+  test(`keyboard release frees document input while a drop waits for ${cancel ? 'manager cancellation' : 'movement'}`, async ({
+    page,
+  }) => {
+    const result = await page.evaluate(async (cancel) => {
+      const {
+        sensorManager: manager,
+        sensorFixture: {AutoScroller, Feedback},
+      } = window;
+      const autoScroller = manager.registry.register(AutoScroller);
+      manager.registry.register(Feedback, {dropAnimation: null});
+      const source = document.querySelector('div')!;
+      const input = document.body.appendChild(document.createElement('input'));
+      const press = (element: Element, key: string) =>
+        element.dispatchEvent(
+          new KeyboardEvent('keydown', {key, bubbles: true, cancelable: true})
+        );
+      let resolve!: () => void;
+      const movement = new Promise<void>((done) => (resolve = done));
+      const ends: boolean[] = [];
+      manager.monitor.addEventListener('dragmove', () => movement);
+      manager.monitor.addEventListener('dragend', ({canceled}) =>
+        ends.push(canceled)
+      );
+
+      press(source, ' ');
+      await new Promise(requestAnimationFrame);
+      press(source, 'ArrowDown');
+      press(source, 'Enter');
+      const keys = ['Tab', 'ArrowLeft', 'Escape'].map((key) =>
+        press(input, key)
+      );
+      const waiting = autoScroller.disabled && !ends.length;
+      if (cancel) manager.actions.stop({canceled: true});
+      const endedEarly = ends.length > 0;
+      resolve();
+      await new Promise(requestAnimationFrame);
+      return {
+        keys,
+        waiting,
+        endedEarly,
+        ends,
+        restored: !autoScroller.disabled,
+      };
+    }, cancel);
+    expect(result).toEqual({
+      keys: [true, true, true],
+      waiting: true,
+      endedEarly: cancel,
+      ends: [cancel],
+      restored: true,
+    });
+  });
+}
