@@ -1,5 +1,6 @@
-import {createComponent, createSignal, flush} from 'solid-js';
+import {createComponent, createRoot, createSignal, flush} from 'solid-js';
 import {render} from '@solidjs/web';
+import {Feedback} from '@dnd-kit/dom';
 import {
   DragDropProvider,
   KeyboardSensor,
@@ -159,12 +160,75 @@ function testElementInputs() {
   }
 }
 
+function testSortableOptions() {
+  return createRoot((dispose) => {
+    const [draggable, setDraggable] = createSignal(false);
+    const [droppable, setDroppable] = createSignal(false);
+    const [duration, setDuration] = createSignal(100);
+    const [clone, setClone] = createSignal(false);
+    const {sortable} = useSortable({
+      id: 'item',
+      index: 0,
+      disabled: {
+        get draggable() {
+          return draggable();
+        },
+        get droppable() {
+          return droppable();
+        },
+      },
+      transition: {
+        get duration() {
+          return duration();
+        },
+      },
+      plugins: (defaults) =>
+        clone()
+          ? [...defaults, Feedback.configure({feedback: 'clone'})]
+          : defaults,
+    });
+
+    try {
+      flush();
+      const defaults = sortable.draggable.plugins;
+      // Each change must trigger the effect on its own, with stable options.
+      setDraggable(true);
+      flush();
+      const dragDisabled = sortable.draggable.disabled;
+      setDroppable(true);
+      flush();
+      const dropDisabled = sortable.droppable.disabled;
+      setDuration(400);
+      flush();
+      const updatedDuration = sortable.transition?.duration;
+      setClone(true);
+      flush();
+      const feedback = sortable.draggable.pluginConfig(Feedback)?.feedback;
+      const keepsDefaults = defaults?.every((plugin) =>
+        sortable.draggable.plugins?.includes(plugin)
+      );
+
+      return {
+        dragDisabled,
+        dropDisabled,
+        updatedDuration,
+        feedback,
+        keepsDefaults,
+      };
+    } finally {
+      dispose();
+    }
+  });
+}
+
 declare global {
   interface Window {
     testProvider: typeof testProvider;
+    testSortableOptions: typeof testSortableOptions;
     testElementInputs: typeof testElementInputs;
   }
 }
 
 window.testProvider = testProvider;
+window.testSortableOptions = testSortableOptions;
 window.testElementInputs = testElementInputs;
