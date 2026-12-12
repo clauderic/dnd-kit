@@ -6,20 +6,28 @@ export type WithHistory<T> = {
   previous: T | undefined;
 };
 
+const initialized = new WeakSet<object>();
+
 export class ValueHistory<T> implements WithHistory<T> {
   constructor(
     protected readonly defaultValue: T,
     protected readonly equals: (a: T, b: T) => boolean = Object.is
   ) {
-    // snapshot() enumerates prototype getters, including overrides such as
-    // Position.current. Update the descriptor only once per prototype.
-    const prototype = Object.getPrototypeOf(this);
-    for (const key of ['current', 'initial', 'previous']) {
-      const descriptor = Object.getOwnPropertyDescriptor(prototype, key);
-      if (descriptor && !descriptor.enumerable) {
-        Object.defineProperty(prototype, key, {enumerable: true});
+    // snapshot() enumerates inherited getters. A subclass may override some
+    // of the accessors, so initialize each prototype up to ValueHistory once.
+    let prototype = Object.getPrototypeOf(this);
+    while (prototype && !initialized.has(prototype)) {
+      for (const key of ['current', 'initial', 'previous']) {
+        const descriptor = Object.getOwnPropertyDescriptor(prototype, key);
+        if (descriptor && !descriptor.enumerable) {
+          Object.defineProperty(prototype, key, {enumerable: true});
+        }
       }
+      initialized.add(prototype);
+      if (prototype === ValueHistory.prototype) break;
+      prototype = Object.getPrototypeOf(prototype);
     }
+
     this.#initial = signal(defaultValue);
     this.#current = signal(defaultValue);
     this.reset = this.reset.bind(this);
