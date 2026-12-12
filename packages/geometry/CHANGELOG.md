@@ -1,5 +1,12 @@
 # @dnd-kit/geometry
 
+## 0.5.4
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @dnd-kit/state@0.5.4
+
 ## 0.5.3
 
 ### Patch Changes
