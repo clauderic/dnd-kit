@@ -1,5 +1,15 @@
 # @dnd-kit/abstract
 
+## 0.5.4
+
+### Patch Changes
+
+- [#2192](https://github.com/clauderic/dnd-kit/pull/2192) [`8928388`](https://github.com/clauderic/dnd-kit/commit/89283883d53acea07c0747ddca1f0f59b77690b4) Thanks [@cpruijsen](https://github.com/cpruijsen)! - Register and unregister entities in constant time. `EntityRegistry` no longer copies its map and scans every entry on each call, so mounting or unmounting n entities is linear instead of quadratic. Readers are still notified on every change and still iterate a stable snapshot.
+
+- Updated dependencies []:
+  - @dnd-kit/geometry@0.5.4
+  - @dnd-kit/state@0.5.4
+
 ## 0.5.3
 
 ### Patch Changes

@@ -1,5 +1,12 @@
 # @dnd-kit/helpers
 
+## 0.5.4
+
+### Patch Changes
+
+- Updated dependencies [[`8928388`](https://github.com/clauderic/dnd-kit/commit/89283883d53acea07c0747ddca1f0f59b77690b4)]:
+  - @dnd-kit/abstract@0.5.4
+
 ## 0.5.3
 
 ### Patch Changes
