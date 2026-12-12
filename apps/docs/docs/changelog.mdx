@@ -6,6 +6,18 @@ icon: 'clock'
 hideContextMenu: true
 ---
 
+## v0.5.4
+
+<Update label="v0.5.4" description="December 2026" tags={["Patch"]}>
+  **Bug fixes:**
+  - The [Accessibility plugin](/extend/plugins/accessibility) no longer sets `role="button"` and `aria-pressed` on activators that are links (`<a href>`), so they keep their native `link` role
+  - The [Feedback plugin](/extend/plugins/feedback) no longer offsets the dragged element by its own margins, whether they're set inline or by a stylesheet
+  - The dragged item now stays visible with `feedback: 'move'` when optimistic sorting moves it in the DOM
+  - Ending a [keyboard sensor](/extend/sensors/keyboard-sensor) drag programmatically now releases its keyboard listener and restores [auto-scrolling](/extend/plugins/auto-scroller)
+  - The [pointer sensor](/extend/sensors/pointer-sensor) now removes its window `touchmove` listener once it's no longer bound to that window, instead of keeping a non-passive listener for the life of the page
+  - Registering and unregistering draggable and droppable entities now takes constant time, so mounting or unmounting many items at once is faster
+</Update>
+
 ## v0.5.3
 
 <Update label="v0.5.3" description="October 2026" tags={["Patch"]}>
