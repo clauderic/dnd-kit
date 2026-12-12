@@ -1,5 +1,4 @@
 import {
-  animateTransform,
   DOMRectangle,
   getComputedStyles,
   getFinalKeyframe,
@@ -47,6 +46,7 @@ export interface DropAnimationContext {
   alignment: Alignment | undefined;
   styles: Styles;
   animation: DropAnimation | undefined;
+  onAnimation(animation: Animation): void;
   getElementMutationObserver: () => MutationObserver | undefined;
 }
 
@@ -128,16 +128,14 @@ async function animateToPlaceholder(
   ctx.feedbackElement.setAttribute(DROPPING_ATTRIBUTE, '');
   ctx.getElementMutationObserver()?.takeRecords();
 
-  return animateTransform({
-    element: ctx.feedbackElement,
-    keyframes,
-    options: {
-      duration: prefersReducedMotion(getWindow(ctx.feedbackElement))
-        ? 0
-        : ctx.moved || ctx.feedbackElement !== ctx.element
-          ? duration
-          : 0,
-      easing,
-    },
+  const animation = ctx.feedbackElement.animate(keyframes, {
+    duration: prefersReducedMotion(getWindow(ctx.feedbackElement))
+      ? 0
+      : ctx.moved || ctx.feedbackElement !== ctx.element
+        ? duration
+        : 0,
+    easing,
   });
+  ctx.onAnimation(animation);
+  return animation.finished;
 }

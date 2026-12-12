@@ -420,6 +420,7 @@ export class Feedback extends Plugin<DragDropManager, FeedbackOptions> {
       feedbackWindow.addEventListener('resize', handleWindowResize);
     }
 
+    let dropAnimation: Animation | undefined;
     let disposed = false;
     if (untracked(() => source.status) === 'idle') {
       requestAnimationFrame(() => {
@@ -462,6 +463,10 @@ export class Feedback extends Plugin<DragDropManager, FeedbackOptions> {
     const cleanup = () => {
       if (disposed) return;
       disposed = true;
+      // Only the built-in drop belongs to this render. Leave other animations alone.
+      if (dropAnimation && dropAnimation.playState !== 'finished') {
+        dropAnimation.cancel();
+      }
       elementMutationObserver?.disconnect();
       documentMutationObserver?.disconnect();
       resizeObserver.disconnect();
@@ -612,6 +617,9 @@ export class Feedback extends Plugin<DragDropManager, FeedbackOptions> {
               alignment: source.alignment,
               styles,
               animation: dropAnimationConfig ?? undefined,
+              onAnimation: (animation) => {
+                dropAnimation = animation;
+              },
               getElementMutationObserver: () => elementMutationObserver,
             });
           };

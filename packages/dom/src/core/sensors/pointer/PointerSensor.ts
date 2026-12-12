@@ -239,6 +239,8 @@ export class PointerSensor extends Sensor<
         listener: (event: PointerEvent) => {
           if (event.pointerId === pointerId) this.handleCancel(event);
         },
+        // A child stopping propagation must not strand a pending activation.
+        options: {capture: true},
       },
       {
         // Cancel activation if there is a competing Drag and Drop interaction

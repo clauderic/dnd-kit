@@ -34,6 +34,7 @@ for (const scenario of [
   'throwing animation',
   'rejected animation',
   'canceled web animation',
+  'teardown during web animation',
   'rejected render',
 ] as const) {
   test(`feedback releases the source (${scenario})`, async ({page}) => {
@@ -57,8 +58,9 @@ for (const scenario of [
         if (scenario === 'throwing animation') throw new Error('animation');
         return Promise.reject(new Error('animation'));
       };
-      const dropAnimation =
-        scenario === 'canceled web animation' ? {duration: 60_000} : animation;
+      const dropAnimation = scenario.endsWith('web animation')
+        ? {duration: 60_000}
+        : animation;
       const manager = new DragDropManager({
         plugins: [Feedback.configure({dropAnimation})],
         sensors: [],
@@ -106,6 +108,17 @@ for (const scenario of [
             to.maxHeight === '80px' &&
             to.minWidth === '120px';
           running?.cancel();
+        } else if (scenario === 'teardown during web animation') {
+          const [drop] = element.getAnimations();
+          const unrelated = element.animate({opacity: [1, 0]}, 60_000);
+          const started = source.status === 'dropping';
+          manager.destroy();
+          await frame();
+          exercised =
+            started &&
+            drop.playState === 'idle' &&
+            unrelated.playState === 'running';
+          unrelated.cancel();
         }
         await frame();
         return {

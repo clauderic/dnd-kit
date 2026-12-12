@@ -142,6 +142,39 @@ test('pointercancel discards a move still waiting for the next frame', async ({
   expect(result).toEqual({events: ['cancel'], stillDragging: true, idle: true});
 });
 
+test('stopped pointercancel bubbling cannot block the next pointer', async ({
+  page,
+}) => {
+  await page.evaluate(() => {
+    const element = document.querySelector('div')!;
+    const touch = (type: string, clientX: number) =>
+      element.dispatchEvent(
+        new PointerEvent(type, {
+          pointerId: 42,
+          pointerType: 'touch',
+          isPrimary: true,
+          clientX,
+          clientY: 20,
+          bubbles: true,
+        })
+      );
+    element.addEventListener('pointercancel', (event) =>
+      event.stopPropagation()
+    );
+    touch('pointerdown', 20);
+    touch('pointermove', 50); // Cross the delay tolerance before cancellation.
+    touch('pointercancel', 50);
+  });
+  await page.mouse.move(20, 20);
+  await page.mouse.down();
+  expect(
+    await page.evaluate(
+      () => window.sensorManager.dragOperation.status.dragging
+    )
+  ).toBe(true);
+  await page.mouse.up();
+});
+
 test('pointerup completes even if the final move listener throws', async ({
   page,
 }) => {
