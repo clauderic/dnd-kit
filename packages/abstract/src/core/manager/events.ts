@@ -78,7 +78,7 @@ class Monitor<T extends Events> {
 
     for (const listener of listeners) {
       const result = listener(...args);
-      recordCompletion(args[0], result);
+      if (result != null) recordCompletion(args[0], result);
     }
   }
 }
@@ -137,6 +137,9 @@ export type DragDropEventMap<
  * Derived from `DragDropEventMap`.
  * Returned promises from `dragmove` and `dragover` handlers are included in
  * the originating action's completion. Other events remain notifications.
+ * Absolute movement permits collision delivery after its queued position write;
+ * its returned work still completes before a normal drop. Relative commands and
+ * target changes finish their handlers and rendering before collision delivery.
  *
  * @template T - The type of draggable entities
  * @template U - The type of droppable entities
@@ -220,9 +223,7 @@ export class DragDropMonitor<
     type: Key,
     event: DragDropEventMap<T, U, V>[Key]
   ) {
-    const args = [event, this.manager] as any;
-
-    super.dispatch(type, ...args);
+    super.dispatch(type, event, this.manager);
   }
 }
 

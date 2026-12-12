@@ -1,5 +1,5 @@
 import type {Coordinates} from '@dnd-kit/geometry';
-import {batch, effect, untracked} from '@dnd-kit/state';
+import {batch, untracked} from '@dnd-kit/state';
 
 import type {
   Draggable,
@@ -9,6 +9,7 @@ import type {
 
 import type {DragDropManager} from './manager.ts';
 import {defaultPreventable} from './events.ts';
+import {DragSession} from './lifecycle.ts';
 import {StatusValue} from './status.ts';
 import {collisionState} from '../collision/state.ts';
 import {
@@ -35,8 +36,6 @@ export class DragActions<
    * @param manager - The drag and drop manager instance
    */
   constructor(private readonly manager: V) {}
-
-  #stopping?: {controller: AbortController; cancel: () => void};
 
   #render(
     controller: AbortController | undefined,
@@ -78,7 +77,10 @@ export class DragActions<
       const {dragOperation} = this.manager;
       const id = identifier ?? null;
 
-      if (dragOperation.targetIdentifier === id) {
+      if (
+        dragOperation.targetIdentifier === id ||
+        dragOperation.controller?.signal.aborted
+      ) {
         return Promise.resolve(false);
       }
 
@@ -87,7 +89,7 @@ export class DragActions<
       const receipt = state.applied;
       const consumesCollision =
         receipt?.target === id && receipt.acknowledgment == null;
-      const release = actionState(this.manager).begin();
+      const {complete: release} = actionState(this.manager).begin();
       state.serial++;
       if (
         id != null &&
@@ -106,11 +108,12 @@ export class DragActions<
           operation: dragOperation.snapshot(),
         });
 
-        const work = dragOperation.status.dragging
-          ? dispatchWithCompletion(event, () =>
-              this.manager.monitor.dispatch('dragover', event)
-            )
-          : undefined;
+        const work =
+          dragOperation.status.dragging && !controller?.signal.aborted
+            ? dispatchWithCompletion(event, () =>
+                this.manager.monitor.dispatch('dragover', event)
+              )
+            : undefined;
         const completion = finishAction(work, () =>
           this.#render(controller, sourceIdentifier)
         );
@@ -153,7 +156,7 @@ export class DragActions<
    * @param args.event - The event that initiated the drag
    * @param args.source - The source draggable entity or its identifier
    * @param args.coordinates - The initial coordinates of the drag
-   * @returns true if the drag operation started successfully
+   * @returns The controller for this drag, already aborted if startup was prevented
    * @throws {Error} If there is no drag source or another operation is active
    */
   start(args: {
@@ -167,69 +170,46 @@ export class DragActions<
     return untracked(() => {
       const {dragOperation} = this.manager;
 
-      if (args.source != null) {
-        this.setDragSource(args.source);
-      }
-
-      const sourceInstance = dragOperation.source;
-
-      if (!sourceInstance) {
-        throw new Error('Cannot start a drag operation without a drag source');
-      }
-
       if (!dragOperation.status.idle) {
         throw new Error(
           'Cannot start a drag operation while another is active'
         );
       }
 
-      const controller = new AbortController();
-      collisionState(this.manager).reset();
-      actionState(this.manager).reset();
-
-      const {event: nativeEvent, coordinates} = args;
-
-      batch(() => {
-        dragOperation.status.set(StatusValue.InitializationPending);
-        dragOperation.shape = null;
-        dragOperation.canceled = false;
-        dragOperation.activatorEvent = nativeEvent ?? null;
-        dragOperation.position.reset(coordinates);
-      });
-
-      const beforeStartEvent = defaultPreventable({
-        operation: dragOperation.snapshot(),
-      });
-
-      this.manager.monitor.dispatch('beforedragstart', beforeStartEvent);
-
-      if (beforeStartEvent.defaultPrevented) {
-        dragOperation.reset();
-        controller.abort();
-        return controller;
-      }
-
-      dragOperation.status.set(StatusValue.Initializing);
+      const actions = actionState(this.manager);
+      const session = new DragSession<T, U>(this.manager);
+      actions.session = session;
+      const {controller} = session;
       dragOperation.controller = controller;
+      controller.signal.addEventListener(
+        'abort',
+        () => untracked(() => session.stop(true)),
+        {once: true}
+      );
+      collisionState(this.manager).reset();
+      actions.reset();
 
-      this.manager.renderer.rendering.then(() => {
-        if (controller.signal.aborted) return;
-
-        const {status} = dragOperation;
-        if (status.current !== StatusValue.Initializing) return;
-
+      try {
         batch(() => {
-          dragOperation.status.set(StatusValue.Dragging);
-
-          this.manager.monitor.dispatch('dragstart', {
-            nativeEvent,
-            operation: dragOperation.snapshot(),
-            cancelable: false,
-          });
+          if (args.source != null) this.setDragSource(args.source);
+          if (!dragOperation.source) {
+            throw new Error(
+              'Cannot start a drag operation without a drag source'
+            );
+          }
+          dragOperation.status.set(StatusValue.InitializationPending);
+          dragOperation.shape = null;
+          dragOperation.canceled = false;
+          dragOperation.activatorEvent = args.event ?? null;
+          dragOperation.position.reset(args.coordinates);
         });
-      });
 
-      return controller;
+        if (!controller.signal.aborted) session.start(args.event);
+        return controller;
+      } catch (error) {
+        session.reset();
+        throw error;
+      }
     });
   }
 
@@ -258,20 +238,22 @@ export class DragActions<
     return untracked(() => {
       const {dragOperation} = this.manager;
       const {status, controller} = dragOperation;
+      const actions = actionState(this.manager);
 
       if (
         !status.dragging ||
         !controller ||
         controller.signal.aborted ||
-        this.#stopping?.controller === controller
+        !actions.session?.acceptsInput
       ) {
         return;
       }
 
       const sourceId = dragOperation.sourceIdentifier;
+      const sequence = ++actions.sequence;
       // Relative commands depend on the previous command's committed position.
       // Absolute pointer input stays independent and immediately observable.
-      actionState(this.manager).input((release) => {
+      actions.input((release, appliedInput) => {
         if (
           controller.signal.aborted ||
           dragOperation.controller !== controller ||
@@ -292,6 +274,39 @@ export class DragActions<
         );
 
         let failure: {error: unknown} | undefined;
+        const apply = () => {
+          try {
+            if (
+              failure ||
+              event.defaultPrevented ||
+              controller.signal.aborted ||
+              dragOperation.controller !== controller ||
+              dragOperation.sourceIdentifier !== sourceId ||
+              sequence < actions.lastApplied
+            ) {
+              return;
+            }
+
+            const coordinates = args.to ?? {
+              x: dragOperation.position.current.x + (args.by?.x ?? 0),
+              y: dragOperation.position.current.y + (args.by?.y ?? 0),
+            };
+
+            // A deferred relative command may predate a newer pointer write.
+            if (args.to) actions.lastApplied = sequence;
+            dragOperation.position.current = coordinates;
+          } finally {
+            // Absolute input can select a target while its asynchronous listeners
+            // finish. Relative commands keep the gate until their full completion.
+            appliedInput();
+            if (work) work.then(release, release);
+            else release();
+          }
+        };
+
+        // Reserve the write before dispatch. A listener may synchronously move
+        // again. Defer all writes until it has had a chance to prevent default.
+        const outermost = actions.writes.push(apply) === 1;
         const returnedWork =
           (args.propagate ?? true)
             ? dispatchWithCompletion(
@@ -306,44 +321,10 @@ export class DragActions<
         const work = returnedWork
           ? finishAction(returnedWork, () => this.#render(controller, sourceId))
           : undefined;
-        let applied = false;
-        let settled = !work;
-        const complete = () => {
-          if (applied && settled) release();
-        };
-        if (work) {
-          const finish = () => {
-            settled = true;
-            complete();
-          };
-          work.then(finish, finish);
+        if (outermost) {
+          for (const write of actions.writes) queueMicrotask(write);
+          actions.writes.length = 0;
         }
-
-        const apply = () => {
-          try {
-            if (
-              failure ||
-              event.defaultPrevented ||
-              controller.signal.aborted ||
-              dragOperation.controller !== controller
-            ) {
-              return;
-            }
-
-            const coordinates = args.to ?? {
-              x: dragOperation.position.current.x + (args.by?.x ?? 0),
-              y: dragOperation.position.current.y + (args.by?.y ?? 0),
-            };
-
-            dragOperation.position.current = coordinates;
-          } finally {
-            applied = true;
-            complete();
-          }
-        };
-        // Input remains live while returned work is pending. A handler that
-        // consumes movement must prevent its default before this queued write.
-        queueMicrotask(apply);
         // Preserve synchronous listener errors while retaining any work started
         // by earlier listeners until it settles.
         if (failure) throw failure.error;
@@ -377,120 +358,11 @@ export class DragActions<
       canceled?: boolean;
     } = {}
   ): void {
-    return untracked(() => {
-      const {dragOperation} = this.manager;
-      const {controller} = dragOperation;
-
-      if (!controller || controller.signal.aborted) return;
-
-      if (this.#stopping?.controller === controller) {
-        if (args.canceled) this.#stopping.cancel();
-        return;
-      }
-
-      const state = collisionState(this.manager);
-      let canceled = args.canceled ?? false;
-      let finished = false;
-      let dispose: (() => void) | undefined;
-
-      const finish = () => {
-        if (finished) return;
-        finished = true;
-        dispose?.();
-        this.#stopping = undefined;
-        controller.abort();
-        actionState(this.manager).reset();
-
-        let promise: Promise<void> | undefined;
-        const suspend = () => {
-          const output = {resume: () => {}, abort: () => {}};
-          promise = new Promise<void>((resolve, reject) => {
-            output.resume = resolve;
-            output.abort = reject;
-          });
-          return output;
-        };
-
-        const cleanup = () => {
-          // A renderer or drop animation from an old operation cannot reset a
-          // newly started operation.
-          if (dragOperation.controller !== controller) return;
-          dragOperation.controller = undefined;
-          state.reset();
-          dragOperation.reset();
-        };
-
-        const end = () => {
-          this.manager.renderer.rendering.then(() => {
-            if (dragOperation.controller !== controller) return;
-            dragOperation.status.set(StatusValue.Dropped);
-            const source = dragOperation.source;
-
-            if (source?.status === 'dropping') {
-              const dispose = effect(() => {
-                if (source.status === 'idle') {
-                  dispose();
-                  cleanup();
-                }
-              });
-            } else {
-              this.manager.renderer.rendering.then(cleanup, cleanup);
-            }
-          }, cleanup);
-        };
-
-        dragOperation.canceled = canceled;
-        this.manager.monitor.dispatch('dragend', {
-          nativeEvent: args.event,
-          operation: dragOperation.snapshot(),
-          canceled,
-          suspend,
-        });
-
-        if (promise) promise.then(end, cleanup);
-        else end();
-      };
-
-      this.#stopping = {
-        controller,
-        cancel: () => {
-          canceled = true;
-          finish();
-        },
-      };
-
-      const reconcile = () => {
-        if (finished || dragOperation.controller !== controller) return;
-        dispose?.();
-        dispose = undefined;
-
-        const waitForPending = () => {
-          dispose = effect(() => {
-            if (!actionState(this.manager).pending.value)
-              queueMicrotask(reconcile);
-          });
-        };
-        // Accepted input and target handlers finish before the terminal snapshot.
-        if (actionState(this.manager).pending.value) {
-          waitForPending();
-          return;
-        }
-
-        if (state.dirty) this.manager.collisionObserver.forceUpdate();
-        state.flush?.();
-        if (finished) return; // A collision listener may have canceled the drag.
-
-        if (actionState(this.manager).pending.value) {
-          // Wait only for work already owned by the renderer, never a timer or
-          // a distance threshold. A newer target may need its own commit.
-          waitForPending();
-        } else {
-          finish();
-        }
-      };
-
-      if (canceled) finish();
-      else reconcile();
-    });
+    untracked(() =>
+      actionState(this.manager).session?.stop(
+        args.canceled ?? false,
+        args.event
+      )
+    );
   }
 }

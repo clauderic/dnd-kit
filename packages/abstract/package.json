@@ -41,6 +41,7 @@
     "build:modifiers": "tsup --entry.modifiers src/modifiers/index.ts",
     "dev": "bun build:core --watch & bun build:modifiers --watch",
     "test": "bun test",
+    "test:model": "bunx --package tla-ts@0.0.21 tla -noGenerateSpecTE model/DragLifecycle.tla && bunx --package tla-ts@0.0.21 tla -noGenerateSpecTE model/Movement.tla",
     "lint": "TIMING=1 eslint src/**/*.ts* --fix",
     "clean": "rm -rf .turbo && rm -rf node_modules && rm -rf dist"
   },
