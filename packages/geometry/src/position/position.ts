@@ -1,4 +1,4 @@
-import {batch, derived, ValueHistory} from '@dnd-kit/state';
+import {batch, computed, ValueHistory} from '@dnd-kit/state';
 
 import {Point} from '../point';
 import type {Coordinates} from '../types';
@@ -14,13 +14,13 @@ export class Position extends ValueHistory<Point> {
 
   public velocity: Point = {x: 0, y: 0};
 
-  @derived
+  #delta = computed(() => Point.delta(this.current, this.initial));
+
   public get delta() {
-    return Point.delta(this.current, this.initial);
+    return this.#delta.value;
   }
 
-  @derived
-  public get direction() {
+  #direction = computed(() => {
     const {current, previous} = this;
 
     if (!previous) return null;
@@ -39,6 +39,10 @@ export class Position extends ValueHistory<Point> {
     }
 
     return delta.y > 0 ? 'down' : 'up';
+  });
+
+  public get direction() {
+    return this.#direction.value;
   }
 
   public get current() {

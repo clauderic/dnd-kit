@@ -6,9 +6,13 @@ import {
   Droppable,
   Modifier,
 } from '@dnd-kit/abstract';
-import {Rectangle, type Shape} from '@dnd-kit/geometry';
+import {Point, Rectangle, type Shape} from '@dnd-kit/geometry';
 import {
+  closestCenter,
+  closestCorners,
   defaultCollisionDetection,
+  directionBiased,
+  pointerDistance,
   pointerIntersection,
   shapeIntersection,
 } from '@dnd-kit/collision';
@@ -198,5 +202,82 @@ describe('Default collision geometry', () => {
     expect(defaultCollisionDetection(input)).toBeNull();
     expect(Object.is(received, input.droppable.shape)).toBe(true);
     expect(dragOperation.shape!.current).toBe(shape);
+  });
+
+  it('honors a custom translation even when other rectangle operations are inherited', () => {
+    class OffsetRectangle extends Rectangle {
+      translate(x: number, y: number) {
+        return super.translate(x + 100, y);
+      }
+    }
+    const {target} = setup(new OffsetRectangle(0, 0, 20, 20));
+    const input = target('offset', new Rectangle(100, 0, 10, 10));
+    expect(defaultCollisionDetection(input)?.type).toBe(
+      CollisionType.ShapeIntersection
+    );
+    expect(shapeIntersection(input)).toBeNull();
+  });
+});
+
+describe('Distance detectors', () => {
+  it('averages corresponding corner distances and falls back to the pointer', () => {
+    const source = new Rectangle(-2.3, 5.4, 9.1, 17.2);
+    const {dragOperation, target} = setup(source);
+    const bounds = new Rectangle(3.4, -22.1, 41.3, 3.8);
+    const input = target('corners', bounds);
+
+    function expectScore(corners: Point[]) {
+      const total = bounds.corners.reduce(
+        (sum, point, i) => sum + Point.distance(point, corners[i]),
+        0
+      );
+      expect(closestCorners(input)).toEqual({
+        id: 'corners',
+        value: 1 / (total / 4),
+        type: CollisionType.Collision,
+        priority: CollisionPriority.Normal,
+      });
+    }
+
+    expectScore(source.corners);
+    dragOperation.shape = null;
+    expectScore(Array(4).fill(dragOperation.position.current));
+  });
+
+  it('preserves exact-match scores, direction filtering, and intersection precedence', () => {
+    const bounds = new Rectangle(222, 40, 20, 20);
+    const {dragOperation, target} = setup(bounds);
+    const input = target('same', bounds);
+    expect(directionBiased(input)).toEqual(defaultCollisionDetection(input));
+    dragOperation.position.current = {x: 232, y: 50};
+    expect(directionBiased(input)?.value).toBe(1);
+    expect(
+      directionBiased(target('left', new Rectangle(0, 40, 20, 20)))
+    ).toBeNull();
+    expect(closestCorners(input)?.value).toBe(Infinity);
+    expect(pointerDistance(input)?.value).toBe(Infinity);
+    expect(closestCenter(input)).toEqual(defaultCollisionDetection(input));
+    const far = target('right', new Rectangle(322, 40, 20, 20));
+    expect(closestCenter(far)?.value).toBe(1 / 100);
+    dragOperation.shape = null;
+    expect(directionBiased(input)).toBeNull();
+    expect(closestCenter(far)).toEqual(pointerDistance(far));
+  });
+
+  it('skips an unmeasured droppable', () => {
+    const {target} = setup();
+    const input = target('unmeasured', new Rectangle(0, 0, 400, 400));
+    input.droppable.shape = undefined;
+    for (const detector of [
+      closestCorners,
+      closestCenter,
+      directionBiased,
+      pointerDistance,
+      pointerIntersection,
+      shapeIntersection,
+      defaultCollisionDetection,
+    ]) {
+      expect(detector(input)).toBeNull();
+    }
   });
 });
