@@ -5,6 +5,7 @@ import {
   Scroller,
   type DragDropManager as DOMManager,
 } from '@dnd-kit/dom';
+import {scheduler} from '@dnd-kit/dom/utilities';
 import {signal} from '@dnd-kit/state';
 
 import {ScrollIntentTracker} from '../src/core/plugins/scrolling/ScrollIntent.ts';
@@ -136,8 +137,9 @@ describe('scroll cleanup', () => {
     expect(tracker.current.isLocked()).toBe(true);
   });
 
-  for (const canceled of [false, true]) {
-    it(`${canceled ? 'discards' : 'drains'} keyboard scrolling on same-frame release`, async () => {
+  for (const scenario of ['drop', 'cancel', 'unrelated task failure']) {
+    it(`handles keyboard scrolling on same-frame release (${scenario})`, async () => {
+      const canceled = scenario === 'cancel';
       class KeyEvent extends Event {}
       Object.assign(window, {KeyboardEvent: KeyEvent});
       const manager = new DragDropManager();
@@ -158,13 +160,23 @@ describe('scroll cleanup', () => {
           event: new KeyEvent('keydown'),
         });
         await manager.renderer.rendering;
+        if (scenario === 'unrelated task failure') {
+          scheduler.schedule(() => {
+            throw new Error('another manager');
+          });
+        }
         manager.actions.move({by: {x: -1, y: 0}});
         manager.actions.stop({canceled});
         await new Promise((resolve) => setTimeout(resolve, 0));
         expect(ends).toEqual(canceled ? [50] : []);
         expect(element.scrollLeft).toBe(50);
 
-        frames.shift()!();
+        const flush = frames.shift()!;
+        if (scenario === 'unrelated task failure') {
+          expect(flush).toThrow('another manager');
+        } else {
+          flush();
+        }
         await new Promise((resolve) => setTimeout(resolve, 0));
         expect(ends).toEqual([canceled ? 50 : 25]);
         expect(element.scrollLeft).toBe(canceled ? 50 : 25);

@@ -14,6 +14,29 @@ describe('Scheduler', () => {
     expect(calls).toEqual(['task', 'resolved']);
   });
 
+  it('settles the whole frame when a different task throws', async () => {
+    const frames: (() => void)[] = [];
+    const scheduler = new Scheduler((flush) => frames.push(flush));
+    const calls: string[] = [];
+    const error = new Error('pointer move');
+    const move = () => {
+      calls.push('move');
+      scheduler.schedule(() => calls.push('next'));
+      throw error;
+    };
+    const scroll = () => calls.push('scroll');
+    const completions = [move, move, scroll, scroll].map((task) =>
+      scheduler.schedule(task)
+    );
+
+    expect(frames.shift()!).toThrow(error);
+    expect(calls).toEqual(['move', 'scroll']);
+    await Promise.all(completions);
+    expect(frames).toHaveLength(1);
+    frames.shift()!();
+    expect(calls).toEqual(['move', 'scroll', 'next']);
+  });
+
   it('deduplicates tasks and keeps reentrant work in the next batch', async () => {
     const frames: (() => void)[] = [];
     const scheduler = new Scheduler((flush) => frames.push(flush));

@@ -27,13 +27,21 @@ export class Scheduler<T extends (callback: Callback) => any> {
     this.tasks = new Set();
     this.resolvers = [];
 
+    // Managers share a frame. Settle every command before surfacing the
+    // first error through flush(), even if a caller ignores its promise.
+    let failure: {error: unknown} | undefined;
     for (const task of tasks) {
-      task();
+      try {
+        task();
+      } catch (error) {
+        failure ??= {error};
+      }
     }
 
     for (const resolve of resolvers) {
       resolve();
     }
+    if (failure) throw failure.error;
   };
 }
 
