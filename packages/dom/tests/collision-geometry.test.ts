@@ -32,9 +32,7 @@ function deferred() {
 async function setup() {
   const domManager = new DOMManager({plugins: [], sensors: []});
   const [notifier] = domManager.plugins;
-  const geometry = domManager.plugins.find(
-    (plugin) => 'wrapRenderer' in plugin
-  )!;
+  const geometry = domManager.plugins.find((plugin) => 'rendering' in plugin)!;
   // Exercise the actual DOM renderer boundary and abstract actions. Scrolling
   // and stylesheet effects need a browser and are covered by the browser suite.
   for (const plugin of domManager.plugins) {
@@ -144,6 +142,29 @@ async function setup() {
 }
 
 describe('Controlled collision geometry commits', () => {
+  it('keeps the renderer as an enumerable field, including subclass overrides', () => {
+    const renderer = {rendering: Promise.resolve(), name: 'custom'};
+    class CustomManager extends DOMManager {
+      override renderer = renderer;
+    }
+
+    const options = {plugins: [], sensors: [], renderer};
+    for (const manager of [
+      new DOMManager(options),
+      new CustomManager(options),
+    ]) {
+      try {
+        expect(Object.keys(manager)).toContain('renderer');
+        expect(manager.renderer).toBe(renderer);
+        const replacement = {rendering: Promise.resolve()};
+        manager.renderer = replacement;
+        expect(manager.renderer).toBe(replacement);
+      } finally {
+        manager.destroy();
+      }
+    }
+  });
+
   it('retains required measurements when application plugins are replaced', async () => {
     const test = await setup();
     test.manager.plugins = [];
@@ -274,13 +295,13 @@ describe('Controlled collision geometry commits', () => {
   it('coalesces simultaneous render reads but remeasures after later layout writes', async () => {
     const test = await setup();
     await Promise.all([
-      test.manager.renderer.rendering,
-      test.manager.renderer.rendering,
-      test.manager.renderer.rendering,
+      test.plugin.rendering,
+      test.plugin.rendering,
+      test.plugin.rendering,
     ]);
     expect(test.measurements).toEqual(['A', 'B', 'C']);
     test.commit([0, 300, 600]);
-    await test.manager.renderer.rendering;
+    await test.plugin.rendering;
     expect(test.measurements).toEqual(['A', 'B', 'C', 'A', 'B', 'C']);
     expect(
       test.targets.map((target) => target.shape!.boundingRectangle.left)
@@ -296,7 +317,7 @@ describe('Controlled collision geometry commits', () => {
     test.manager.renderer = saved;
     test.manager.renderer = test.manager.renderer;
     let complete = false;
-    const work = test.manager.renderer.rendering.then(() => {
+    const work = test.plugin.rendering.then(() => {
       complete = true;
     });
     await flush();
@@ -314,12 +335,10 @@ describe('Controlled collision geometry commits', () => {
     target.refreshShape = () => {
       throw new Error('Measurement failed');
     };
-    await expect(test.manager.renderer.rendering).rejects.toThrow(
-      'Measurement failed'
-    );
+    await expect(test.plugin.rendering).rejects.toThrow('Measurement failed');
     target.refreshShape = refresh;
     test.commit([0, 300, 600]);
-    await test.manager.renderer.rendering;
+    await test.plugin.rendering;
     expect(
       test.targets.map((target) => target.shape!.boundingRectangle.left)
     ).toEqual([0, 300, 600]);

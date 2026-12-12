@@ -48,7 +48,8 @@ export class DragActions<
       operation.sourceIdentifier !== source
     )
       return Promise.resolve();
-    return this.manager.renderer.rendering;
+    return (actionState(this.manager).renderer ?? this.manager.renderer)
+      .rendering;
   }
 
   /**

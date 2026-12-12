@@ -27,18 +27,11 @@ export function refreshCollisionGeometry(manager: DragDropManager) {
   });
 }
 
-// Keep assignment/restoration of the existing renderer property composable.
-// These adapters and their ownership stay entirely inside the DOM package.
-const renderers = new WeakMap<Renderer, Renderer>();
-export function unwrapRenderer(renderer: Renderer): Renderer {
-  return renderers.get(renderer) ?? renderer;
-}
-
 /** DOM rendering includes measurement before an action reports completion. */
-export class CollisionGeometry extends CorePlugin<
-  DragDropManager<any, any, any>
-> {
-  #renderers = new WeakMap<Renderer, Renderer>();
+export class CollisionGeometry
+  extends CorePlugin<DragDropManager<any, any, any>>
+  implements Renderer
+{
   #destroyed = false;
   #pending?: {
     controller: AbortController;
@@ -46,25 +39,14 @@ export class CollisionGeometry extends CorePlugin<
     work: Promise<void>;
   };
 
-  wrapRenderer(renderer: Renderer): Renderer {
-    renderer = unwrapRenderer(renderer);
-    if (this.#destroyed) return renderer;
-    const existing = this.#renderers.get(renderer);
-    if (existing) return existing;
-
-    const geometry = this;
-    const adapter: Renderer = {
-      get rendering() {
-        const {controller, source, status} = geometry.manager.dragOperation;
-        const rendering = renderer.rendering;
-        if (!controller || !source || !status.dragging) return rendering;
-        const sourceId = source.id;
-        return rendering.then(() => geometry.#measure(controller, sourceId));
-      },
-    };
-    this.#renderers.set(renderer, adapter);
-    renderers.set(adapter, renderer);
-    return adapter;
+  get rendering() {
+    const {controller, source, status} = this.manager.dragOperation;
+    const rendering = this.manager.renderer.rendering;
+    if (!controller || !source || !status.dragging || this.#destroyed) {
+      return rendering;
+    }
+    const sourceId = source.id;
+    return rendering.then(() => this.#measure(controller, sourceId));
   }
 
   #measure(controller: AbortController, source: UniqueIdentifier) {

@@ -6,7 +6,6 @@ import {
   type Modifiers,
   type Plugins,
   type Sensors,
-  type Renderer,
 } from '@dnd-kit/abstract';
 
 import type {Draggable, Droppable} from '../entities/index.ts';
@@ -22,10 +21,7 @@ import {
 } from '../plugins/index.ts';
 import {KeyboardSensor} from '../sensors/keyboard/KeyboardSensor.ts';
 import {PointerSensor} from '../sensors/pointer/PointerSensor.ts';
-import {
-  CollisionGeometry,
-  unwrapRenderer,
-} from '../plugins/collision/geometry.ts';
+import {CollisionGeometry} from '../plugins/collision/geometry.ts';
 
 export interface Input extends DragDropManagerInput<DragDropManager> {}
 
@@ -44,18 +40,6 @@ export class DragDropManager<
   U extends Draggable<T> = Draggable<T>,
   V extends Droppable<T> = Droppable<T>,
 > extends AbstractDragDropManager<U, V> {
-  public override get renderer(): Renderer {
-    const renderer = super.renderer;
-    return (
-      this.registry.plugins.get(CollisionGeometry)?.wrapRenderer(renderer) ??
-      renderer
-    );
-  }
-
-  public override set renderer(renderer: Renderer) {
-    super.renderer = unwrapRenderer(renderer);
-  }
-
   constructor(input: Input = {}) {
     const plugins = resolveCustomizable(input.plugins, defaultPreset.plugins);
     const sensors = resolveCustomizable(input.sensors, defaultPreset.sensors);
@@ -76,5 +60,9 @@ export class DragDropManager<
       sensors,
       modifiers,
     });
+    DragDropManager.setActionRenderer?.(
+      this,
+      this.registry.plugins.get(CollisionGeometry)
+    );
   }
 }

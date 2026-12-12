@@ -140,7 +140,8 @@ export class Droppable<T extends Data = Data> extends AbstractDroppable<
 
     const source = (draggable as Draggable).element;
 
-    if (!source) return true;
+    // Abstract adapters may use an unrelated field named element.
+    if (typeof source?.contains !== 'function') return true;
 
     const placeholder = ProxiedElements.get(source);
 

@@ -1,4 +1,5 @@
 import {signal} from '@dnd-kit/state';
+import type {Renderer} from './renderer.ts';
 import type {DragSession} from './lifecycle.ts';
 import type {DragDropManager} from './manager.ts';
 
@@ -6,6 +7,7 @@ import type {DragDropManager} from './manager.ts';
 // event objects carry a completion token or capability.
 class ActionState {
   session?: DragSession<any, any>;
+  renderer?: Renderer;
 
   // Normal drop drains all accepted work. Collision delivery only waits for
   // placement, relative commands, and absolute input's queued position write.

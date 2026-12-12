@@ -47,7 +47,7 @@ Completion tracking applies to promises returned **directly to the monitor** whi
 
 A direct asynchronous listener can therefore postpone subsequent target application or normal drop for as long as its returned work takes. Pointer position and raw detection remain live; cancellation does not wait. This replaces previously ignored promise results with an explicit completion meaning. It is a deliberate behavioral change, not a guarantee that arbitrary asynchronous application callbacks cannot stall completion.
 
-The existing `renderer` property remains assignable with the same type. On a DOM manager, reading it returns a memoized adapter whose `rendering` promise includes measurement. Saving and restoring that renderer does not stack adapters or discard the underlying render wait, but its object identity differs from the assigned renderer. Abstract rendering remains platform independent.
+The public `renderer` field retains the object supplied by the application. A DOM manager uses its own renderer for action completion, which waits for the current application renderer and then measures the layout. Replacing the field or overriding it in a subclass keeps that measurement step in place. Abstract rendering remains platform independent.
 
 Relative input listeners are dispatched in command order after the previous command completes, so each sees its committed position. Keyboard input now dispatches one `dragmove` per original command, without an extra synthetic event for position compensation. Consumers still receive the original event and final drop position.
 

@@ -152,6 +152,8 @@ describe('DOM droppable structural eligibility', () => {
     const abstractSource = new AbstractDraggable({id: 'abstract'}, undefined);
 
     expect(target.accepts(abstractSource)).toBe(true);
+    Object.assign(abstractSource, {element: 'record-key'});
+    expect(target.accepts(abstractSource)).toBe(true);
     expect(target.accepts(createSource())).toBe(true);
     expect(createTarget().accepts(createSource(createElement()))).toBe(true);
     target.accept = () => false;

@@ -73,15 +73,18 @@ export class DragDropManager<T extends Draggable, U extends Droppable> {
   /** Registry that manages draggable and droppable entities */
   public registry: DragDropRegistry<T, U, DragDropManager<T, U>>;
 
-  #renderer!: Renderer;
-
   /** Handles rendering of drag and drop visual feedback */
-  public get renderer(): Renderer {
-    return this.#renderer;
-  }
+  public renderer: Renderer;
 
-  public set renderer(renderer: Renderer) {
-    this.#renderer = renderer;
+  /**
+   * Platform managers can include layout work in action completion without
+   * replacing the renderer supplied by the application.
+   */
+  protected static setActionRenderer?(
+    manager: DragDropManager<any, any>,
+    renderer: Renderer | undefined
+  ) {
+    actionState(manager).renderer = renderer;
   }
 
   /**
