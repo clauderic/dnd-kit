@@ -71,6 +71,7 @@ export class AutoScroller extends Plugin<DragDropManager, AutoScrollerOptions> {
           return () => {
             active = false;
             clearInterval(interval);
+            scroller.autoScrolling = false;
           };
         } else {
           scroller.autoScrolling = false;
