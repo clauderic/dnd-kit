@@ -1,46 +1,30 @@
-import {getBoundingRectangle} from '../bounding-rectangle/getBoundingRectangle.ts';
-import {getViewportBoundingRectangle} from '../bounding-rectangle/getViewportBoundingRectangle.ts';
 import {getWindow} from '../execution-context/getWindow.ts';
 import {isDocumentScrollingElement} from './documentScrollingElement.ts';
 
-export function getScrollPosition(scrollableElement: Element) {
-  const window = getWindow(scrollableElement);
-  const rect = isDocumentScrollingElement(scrollableElement)
-    ? getViewportBoundingRectangle(scrollableElement)
-    : getBoundingRectangle(scrollableElement);
-
-  const vv = window.visualViewport;
-  const dimensions = isDocumentScrollingElement(scrollableElement)
-    ? {
-        height: vv?.height ?? window.innerHeight,
-        width: vv?.width ?? window.innerWidth,
-      }
-    : {
-        height: scrollableElement.clientHeight,
-        width: scrollableElement.clientWidth,
-      };
-  const position = {
-    current: {
-      x: scrollableElement.scrollLeft,
-      y: scrollableElement.scrollTop,
-    },
-    max: {
-      x: scrollableElement.scrollWidth - dimensions.width,
-      y: scrollableElement.scrollHeight - dimensions.height,
-    },
-  };
-
-  const isTop = position.current.y <= 0;
-  const isLeft = position.current.x <= 0;
-  const isBottom = position.current.y >= position.max.y;
-  const isRight = position.current.x >= position.max.x;
+export function getScrollPosition(element: Element) {
+  const isViewport = isDocumentScrollingElement(element);
+  const view = isViewport ? getWindow(element) : null;
+  const viewport = view?.visualViewport;
+  const width = view
+    ? (viewport?.width ?? view.innerWidth)
+    : element.clientWidth;
+  const height = view
+    ? (viewport?.height ?? view.innerHeight)
+    : element.clientHeight;
+  const x = element.scrollLeft;
+  const y = element.scrollTop;
+  const maxX = element.scrollWidth - width;
+  const maxY = element.scrollHeight - height;
 
   return {
-    rect,
-    position,
-    isTop,
-    isLeft,
-    isBottom,
-    isRight,
+    isViewport,
+    x,
+    y,
+    maxX,
+    maxY,
+    isTop: y <= 0,
+    isLeft: x <= 0,
+    isBottom: y >= maxY,
+    isRight: x >= maxX,
   };
 }

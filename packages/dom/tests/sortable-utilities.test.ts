@@ -1,6 +1,8 @@
 import {describe, expect, it} from 'bun:test';
 
+import {DragDropManager} from '@dnd-kit/abstract';
 import {Draggable, Droppable} from '@dnd-kit/dom';
+import {batch, effect, snapshot} from '@dnd-kit/state';
 import {
   Sortable,
   SortableDraggable,
@@ -42,12 +44,38 @@ function createDroppable(id: string | number) {
   return new Droppable({id}, undefined);
 }
 
-function mockOperation(
-  source: any,
-  target: any
-): {source: any; target: any; canceled: boolean} {
-  return {source, target, canceled: false};
+function mockOperation(source: Draggable | null, target: Droppable | null) {
+  const manager = new DragDropManager<Draggable, Droppable>();
+  const operation = manager.dragOperation.snapshot();
+  manager.destroy();
+  return {...operation, source, target};
 }
+
+it('keeps sortable group and index enumerable and reactive', () => {
+  const sortable = createSortable({index: 1, group: 'a'});
+  const seen: unknown[] = [];
+  const dispose = effect(() => {
+    seen.push([sortable.group, sortable.index]);
+  });
+  try {
+    const before = snapshot(sortable);
+    batch(() => {
+      sortable.group = 0;
+      sortable.index = 0;
+    });
+    sortable.index = 0;
+    expect(seen).toEqual([
+      ['a', 1],
+      [0, 0],
+    ]);
+    expect(before.group).toBe('a');
+    expect(before.index).toBe(1);
+    expect(snapshot(sortable).group).toBe(0);
+  } finally {
+    dispose();
+    sortable.destroy();
+  }
+});
 
 // ---------------------------------------------------------------------------
 // isSortable

@@ -173,6 +173,9 @@ export class KeyboardSensor extends Sensor<
 
     if (controller.signal.aborted) return this.cleanup();
 
+    controller.signal.addEventListener('abort', () => this.cleanup(), {
+      once: true,
+    });
     this.sideEffects();
 
     const sourceDocument = getDocument(element);

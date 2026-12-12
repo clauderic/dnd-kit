@@ -9,7 +9,6 @@ import {
   scheduler,
   isKeyboardEvent,
   getDocument,
-  getFrameTransform,
   getRoot,
 } from '@dnd-kit/dom/utilities';
 import {Axes, type Axis, type Coordinates} from '@dnd-kit/geometry';
@@ -101,7 +100,7 @@ export class Scroller extends CorePlugin<DragDropManager> {
 
     this.scrollIntentTracker = new ScrollIntentTracker(manager);
 
-    this.destroy = manager.monitor.addEventListener('dragmove', (event) => {
+    const removeMove = manager.monitor.addEventListener('dragmove', (event) => {
       if (
         this.disabled ||
         event.defaultPrevented ||
@@ -116,6 +115,22 @@ export class Scroller extends CorePlugin<DragDropManager> {
         event.preventDefault();
       }
     });
+
+    const reset = () => {
+      this.#meta = undefined;
+      previousElementFromPoint = null;
+      previousScrollableElements = null;
+      this.autoScrolling = false;
+    };
+    const removeEnd = manager.monitor.addEventListener('dragend', reset);
+
+    this.destroy = () => {
+      removeMove();
+      removeEnd();
+      this.scrollIntentTracker.destroy();
+      super.destroy();
+      reset();
+    };
   }
 
   #meta: {element: Element; by: Coordinates} | undefined;
@@ -135,7 +150,10 @@ export class Scroller extends CorePlugin<DragDropManager> {
     options?: {by: Coordinates},
     scrollOptions?: ScrollOptions
   ): boolean => {
-    if (this.disabled) {
+    if (
+      this.disabled ||
+      this.manager.dragOperation.controller?.signal.aborted
+    ) {
       return false;
     }
 

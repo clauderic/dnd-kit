@@ -1,4 +1,4 @@
-import {batch, reactive, untracked, WeakStore} from '@dnd-kit/state';
+import {batch, signal, untracked, WeakStore} from '@dnd-kit/state';
 import type {CollisionPriority, Customizable, Modifiers, Plugins} from '@dnd-kit/abstract';
 import type {
   Data,
@@ -157,8 +157,15 @@ export class Sortable<T extends Data = Data> {
   public draggable: Draggable<T>;
   public droppable: Droppable<T>;
 
-  @reactive
-  public accessor index: number;
+  #index = signal<number>(0);
+
+  public get index() {
+    return this.#index.value;
+  }
+
+  public set index(value: number) {
+    this.#index.value = value;
+  }
 
   #previousGroup: UniqueIdentifier | undefined;
 
@@ -172,8 +179,15 @@ export class Sortable<T extends Data = Data> {
     return store.get(this.manager, this.id)?.initialGroup ?? this.group;
   }
 
-  @reactive
-  public accessor group: UniqueIdentifier | undefined;
+  #group = signal<UniqueIdentifier>();
+
+  public get group() {
+    return this.#group.value;
+  }
+
+  public set group(value: UniqueIdentifier | undefined) {
+    this.#group.value = value;
+  }
 
   transition: SortableTransition | null;
 
@@ -540,6 +554,12 @@ export class Sortable<T extends Data = Data> {
     });
   };
 }
+
+// Keep the same enumerable accessors as the published reactive fields.
+Object.defineProperties(Sortable.prototype, {
+  index: {enumerable: true},
+  group: {enumerable: true},
+});
 
 export class SortableDraggable<T extends Data> extends Draggable<T> {
   constructor(

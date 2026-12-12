@@ -28,6 +28,109 @@ test.beforeAll(async () => {
   fixture = chunk.code;
 });
 
+for (const scenario of [
+  'immediate drop',
+  'pending animation',
+  'throwing animation',
+  'rejected animation',
+  'canceled web animation',
+  'rejected render',
+] as const) {
+  test(`feedback releases the source (${scenario})`, async ({page}) => {
+    const errors: Error[] = [];
+    page.on('pageerror', (error) => errors.push(error));
+    await page.setContent(
+      '<!doctype html><div style="height: 40px; width: 40px"></div>'
+    );
+    await page.addScriptTag({content: fixture});
+    const result = await page.evaluate(async (scenario) => {
+      const {DragDropManager, Draggable, Feedback} = window.feedbackFixture;
+      const element = document.querySelector('div')!;
+      let exercised = false;
+      let finish!: () => void;
+      const animation = () => {
+        if (scenario === 'pending animation')
+          return new Promise<void>((resolve) => (finish = resolve));
+        exercised =
+          scenario === 'throwing animation' ||
+          scenario === 'rejected animation';
+        if (scenario === 'throwing animation') throw new Error('animation');
+        return Promise.reject(new Error('animation'));
+      };
+      const dropAnimation =
+        scenario === 'canceled web animation' ? {duration: 60_000} : animation;
+      const manager = new DragDropManager({
+        plugins: [Feedback.configure({dropAnimation})],
+        sensors: [],
+      });
+      const source = new Draggable({id: 'card', element}, manager);
+      source.register();
+      const frame = () => new Promise(requestAnimationFrame);
+      try {
+        manager.actions.start({source, coordinates: {x: 10, y: 10}});
+        await Promise.resolve();
+        if (scenario === 'immediate drop') {
+          exercised = element.hasAttribute('data-dnd-dragging');
+        } else {
+          manager.actions.move({by: {x: 30, y: 0}});
+        }
+        if (scenario === 'canceled web animation') {
+          manager.monitor.addEventListener('dragend', () => {
+            const slot = document.querySelector<HTMLElement>(
+              '[data-dnd-placeholder]'
+            )!;
+            slot.style.height = '80px';
+            slot.style.width = '120px';
+          });
+        } else if (scenario === 'rejected render') {
+          manager.renderer = {
+            get rendering() {
+              if (!manager.dragOperation.status.dropped)
+                return Promise.resolve();
+              exercised = true;
+              return Promise.reject(new Error('render'));
+            },
+          };
+        }
+        manager.actions.stop();
+        await frame();
+        if (scenario === 'pending animation') {
+          exercised = source.status === 'dropping';
+          finish();
+        } else if (scenario === 'canceled web animation') {
+          const [running] = element.getAnimations();
+          const [from, to] = (running.effect as KeyframeEffect).getKeyframes();
+          exercised =
+            from.minHeight === '40px' &&
+            from.maxWidth === '40px' &&
+            to.maxHeight === '80px' &&
+            to.minWidth === '120px';
+          running?.cancel();
+        }
+        await frame();
+        return {
+          exercised,
+          status: source.status,
+          idle: manager.dragOperation.status.idle,
+          leftover: !!document.querySelector(
+            '[data-dnd-placeholder], [data-dnd-dragging], [data-dnd-dropping]'
+          ),
+        };
+      } finally {
+        manager.destroy();
+        source.destroy();
+      }
+    }, scenario);
+    expect(result).toEqual({
+      exercised: true,
+      status: 'idle',
+      idle: true,
+      leftover: false,
+    });
+    expect(errors).toEqual([]);
+  });
+}
+
 for (const change of [
   'descendant content',
   'target replacement',

@@ -22,7 +22,12 @@ import type {DragDropManager} from '../../manager/index.ts';
 import type {Draggable} from '../../entities/index.ts';
 import {StyleInjector} from '../stylesheet/StyleInjector.ts';
 
-import {ATTRIBUTE, CSS_PREFIX, CSS_RULES} from './constants.ts';
+import {
+  ATTRIBUTE,
+  CSS_PREFIX,
+  CSS_RULES,
+  DROPPING_ATTRIBUTE,
+} from './constants.ts';
 import {
   createPlaceholder,
   isSameFrame,
@@ -411,8 +416,12 @@ export class Feedback extends Plugin<DragDropManager, FeedbackOptions> {
       feedbackWindow.addEventListener('resize', handleWindowResize);
     }
 
+    let disposed = false;
     if (untracked(() => source.status) === 'idle') {
-      requestAnimationFrame(() => (source.status = 'dragging'));
+      requestAnimationFrame(() => {
+        // A quick release can start or finish dropping before the first frame.
+        if (!disposed && status.dragging) source.status = 'dragging';
+      });
     }
 
     if (placeholder) {
@@ -435,7 +444,7 @@ export class Feedback extends Plugin<DragDropManager, FeedbackOptions> {
     const id = manager.dragOperation.source?.id;
 
     const restoreFocus = () => {
-      if (!isKeyboardOperation || id == null) return;
+      if (!isKeyboardOperation || id == null || status.dragging) return;
 
       const draggable = manager.registry.draggables.get(id);
       const focusTarget = draggable?.handle ?? draggable?.element;
@@ -446,6 +455,8 @@ export class Feedback extends Plugin<DragDropManager, FeedbackOptions> {
     };
 
     const cleanup = () => {
+      if (disposed) return;
+      disposed = true;
       elementMutationObserver?.disconnect();
       documentMutationObserver?.disconnect();
       resizeObserver.disconnect();
@@ -459,6 +470,7 @@ export class Feedback extends Plugin<DragDropManager, FeedbackOptions> {
         feedbackElement.removeAttribute('popover');
       }
 
+      feedbackElement.removeAttribute(DROPPING_ATTRIBUTE);
       feedbackElement.removeAttribute(ATTRIBUTE);
       styles.reset();
 
@@ -582,8 +594,9 @@ export class Feedback extends Plugin<DragDropManager, FeedbackOptions> {
             return;
           }
 
-          manager.renderer.rendering.then(() => {
-            runDropAnimation({
+          const animate = () => {
+            if (disposed) return;
+            return runDropAnimation({
               source,
               element,
               feedbackElement,
@@ -595,10 +608,19 @@ export class Feedback extends Plugin<DragDropManager, FeedbackOptions> {
               styles,
               animation: dropAnimationConfig ?? undefined,
               getElementMutationObserver: () => elementMutationObserver,
-              cleanup,
-              restoreFocus,
             });
-          });
+          };
+          // A canceled animation or failed render must also release the source.
+          const finish = () => {
+            if (disposed) return;
+            cleanup();
+            requestAnimationFrame(restoreFocus);
+          };
+          try {
+            manager.renderer.rendering.then(animate).then(finish, finish);
+          } catch {
+            finish();
+          }
         }
       }
     );
