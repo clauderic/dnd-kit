@@ -28,8 +28,8 @@ The model explores two successive drags, up to two outstanding actions per drag,
 
 ## Movement
 
-[DragActions](../src/core/manager/actions.ts) reserves writes in dispatch order. [ActionState](../src/core/manager/completion.ts) serializes relative commands while allowing absolute pointer input to proceed. A newer applied absolute position supersedes older queued default movement.
+[DragActions](../src/core/manager/actions.ts) reserves writes in dispatch order. [ActionState](../src/core/manager/completion.ts) serializes relative commands while allowing absolute pointer input to proceed. A newer applied absolute position supersedes older queued commands before listener dispatch and again before the deferred default write. Prevented absolute moves do not supersede earlier commands.
 
-The model explores three commands, including prevention, queued writes, and delayed relative handlers. Its reference position applies each command immediately in issue order. Without the sequence guard, two relative steps followed by an absolute move to 30 can settle at 31. The [runtime tests](../tests/drag-lifecycle.test.ts) exercise all 64 command and prevention combinations as well as nested dispatch.
+The model explores three commands, including prevention, queued writes, and delayed relative handlers. The model checks that listeners never receive a command older than the last committed absolute move. Its reference position applies each command immediately in issue order. Without the sequence guard, two relative steps followed by an absolute move to 30 can settle at 31. The [runtime tests](../tests/drag-lifecycle.test.ts) exercise all 64 command and prevention combinations as well as nested dispatch.
 
 These finite models check safety within their bounds. They abstract away DOM layout and user callback bodies. Progress still depends on external promises and suspension holders settling or being canceled.

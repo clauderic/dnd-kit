@@ -235,6 +235,38 @@ describe('Drag lifecycle', () => {
     });
   }
 
+  for (const prevent of [false, true]) {
+    it(`${prevent ? 'dispatches' : 'skips'} an older queued move after a ${prevent ? 'prevented' : 'committed'} absolute move`, async () => {
+      const {actions, start, monitor, ends} = setup();
+      const first = deferred();
+      const delivered: number[] = [];
+      monitor.addEventListener('dragmove', (event) => {
+        if (event.to) {
+          if (prevent) event.preventDefault();
+          return;
+        }
+
+        delivered.push(event.by!.x);
+        if (event.by!.x === 1) return first.promise;
+      });
+
+      start();
+      await flush();
+      actions.move({by: {x: 1, y: 0}});
+      actions.move({by: {x: 2, y: 0}});
+      actions.move({to: {x: 30, y: 0}});
+      actions.move({by: {x: 4, y: 0}});
+      actions.stop();
+      await flush();
+      expect(delivered).toEqual([1]);
+      first.resolve();
+      await flush();
+      expect(delivered).toEqual(prevent ? [1, 2, 4] : [1, 4]);
+      expect(ends).toHaveLength(1);
+      expect(ends[0].operation.position.current.x).toBe(prevent ? 7 : 34);
+    });
+  }
+
   it('applies a nested relative move to the outer absolute position', async () => {
     const {actions, start, monitor, ends} = setup();
     start();

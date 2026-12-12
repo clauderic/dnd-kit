@@ -254,7 +254,10 @@ export class DragActions<
       // Relative commands depend on the previous command's committed position.
       // Absolute pointer input stays independent and immediately observable.
       actions.input((release, appliedInput) => {
+        // A queued command may have been overtaken while its predecessor
+        // settled. Listeners can move items before the default write runs.
         if (
+          sequence < actions.lastApplied ||
           controller.signal.aborted ||
           dragOperation.controller !== controller ||
           dragOperation.sourceIdentifier !== sourceId ||
