@@ -34,13 +34,13 @@ While the rectangle intersection algorithm is well suited for most drag and drop
 
 For some use cases, such as [sortable](/legacy/presets/sortable/overview) lists, using a more forgiving collision detection algorithm is recommended.
 
-As its name suggests, the closest center algorithm finds the droppable container who's center is closest to the center of the bounding rectangle of the active draggable item:
+As its name suggests, the closest center algorithm finds the droppable container whose center is closest to the center of the bounding rectangle of the active draggable item:
 
 ![Closest center](/images/legacy/closest-center.png)
 
 ## Closest corners
 
-Like to the closest center algorithm, the closest corner algorithm doesn't require the draggable and droppable rectangles to intersect.
+Like the closest center algorithm, the closest corner algorithm doesn't require the draggable and droppable rectangles to intersect.
 
 Rather, it measures the distance between all four corners of the active draggable item and the four corners of each droppable container to find the closest one.
 
@@ -52,7 +52,7 @@ The distance is measured from the top left corner of the draggable item to the t
 
 In most cases, the **closest center** algorithm works well, and is generally the recommended default for sortable lists because it provides a more forgiving experience than the **rectangle intersection algorithm**.
 
-In general, the closest center and closest corners algorithms will yield the same results. However, when building interfaces where droppable containers are stacked on top of one another, for example, when building a Kanban, the closest center algorithm can sometimes return the underlaying droppable of the entire Kanban column rather than the droppable areas within that column.
+In general, the closest center and closest corners algorithms will yield the same results. However, when building interfaces where droppable containers are stacked on top of one another, for example, when building a Kanban, the closest center algorithm can sometimes return the underlying droppable of the entire Kanban column rather than the droppable areas within that column.
 
 ![Closest center is 'A', though the human eye would likely expect 'A2'](/images/legacy/closest-center-kanban.png)
 
@@ -80,7 +80,7 @@ You can either write a new collision detection algorithm from scratch, or compos
 
 Sometimes, you don't need to build custom collision detection algorithms from scratch. Instead, you can compose existing collision algorithms to augment them.
 
-A common example of this is when using the `pointerWithin` collision detection algorithm. As its name suggest, this collision detection algorithm depends on pointer coordinates, and therefore does not work when using other sensors like the Keyboard sensor. It's also a very high precision collision detection algorithm, so it can sometimes be helpful to fall back to a more tolerant collision detection algorithm when the `pointerWithin` algorithm does not return any collisions.
+A common example of this is when using the `pointerWithin` collision detection algorithm. As its name suggests, this collision detection algorithm depends on pointer coordinates, and therefore does not work when using other sensors like the Keyboard sensor. It's also a very high precision collision detection algorithm, so it can sometimes be helpful to fall back to a more tolerant collision detection algorithm when the `pointerWithin` algorithm does not return any collisions.
 
 ```javascript
 import {pointerWithin, rectIntersection} from '@dnd-kit/core';

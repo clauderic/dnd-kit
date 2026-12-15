@@ -8,7 +8,7 @@ sidebarTitle: <DndContext>
 
 ## Application structure
 
-In order for your your [Droppable](/legacy/api-documentation/droppable) and [Draggable](/legacy/api-documentation/draggable) components to interact with each other, you'll need to make sure that the part of your React tree that uses them is nested within a parent `<DndContext>` component. The `<DndContext>` provider makes use of the [React Context API](https://reactjs.org/docs/context.html) to share data between draggable and droppable components and hooks.
+In order for your [Droppable](/legacy/api-documentation/droppable) and [Draggable](/legacy/api-documentation/draggable) components to interact with each other, you'll need to make sure that the part of your React tree that uses them is nested within a parent `<DndContext>` component. The `<DndContext>` provider makes use of the [React Context API](https://reactjs.org/docs/context.html) to share data between draggable and droppable components and hooks.
 
 > React context provides a way to pass data through the component tree without having to pass props down manually at every level.
 
@@ -166,7 +166,7 @@ Auto-scrolling may also be disabled on an individual sensor basis using the stat
 
 ### Collision detection
 
-Use the `collisionDetection` prop to customize the collision detection algorithm used to detect collisions between draggable nodes and droppable areas within the`DndContext` provider.
+Use the `collisionDetection` prop to customize the collision detection algorithm used to detect collisions between draggable nodes and droppable areas within the `DndContext` provider.
 
 The default collision detection algorithm is the [rectangle intersection](/legacy/api-documentation/context-provider/collision-detection-algorithms#rectangle-intersection) algorithm.
 
