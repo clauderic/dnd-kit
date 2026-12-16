@@ -49,7 +49,8 @@ export class Draggable<T extends Data = Data> extends AbstractDraggable<
               const sensorInstance =
                 entry instanceof Sensor
                   ? entry
-                  : manager.registry.register(entry.plugin);
+                  : (manager.registry.sensors.get(entry.plugin) ??
+                    manager.registry.register(entry.plugin));
               const options =
                 entry instanceof Sensor ? undefined : entry.options;
 

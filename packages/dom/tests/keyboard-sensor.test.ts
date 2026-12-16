@@ -6,7 +6,9 @@ import {
   Draggable,
   KeyboardSensor,
   Scroller,
+  type Sensors,
 } from '@dnd-kit/dom';
+import {Rectangle} from '@dnd-kit/geometry';
 
 import {isKeyboardKey} from '../src/core/sensors/keyboard/KeyboardSensor.helpers.ts';
 
@@ -177,6 +179,41 @@ class TestElement extends EventTarget {
   }
 }
 
+function stubGlobals() {
+  const testWindow = {
+    Document: class {},
+    Element: TestElement,
+    HTMLElement: TestElement,
+    KeyboardEvent: TestKeyboardEvent,
+    frameElement: null,
+    getComputedStyle: () => ({transform: 'none'}),
+  };
+  const testDocument = Object.assign(new EventTarget(), {
+    defaultView: testWindow,
+    getAnimations: () => [],
+  }) as unknown as Document;
+  const globals = {window: testWindow, document: testDocument};
+  const originalGlobals = Object.keys(globals).map(
+    (key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)] as const
+  );
+  for (const [key, value] of Object.entries(globals)) {
+    Object.defineProperty(globalThis, key, {configurable: true, value});
+  }
+
+  return {
+    testDocument,
+    restore() {
+      for (const [key, descriptor] of originalGlobals) {
+        if (descriptor) {
+          Object.defineProperty(globalThis, key, descriptor);
+        } else {
+          Reflect.deleteProperty(globalThis, key);
+        }
+      }
+    },
+  };
+}
+
 describe('KeyboardSensor cleanup', () => {
   it.each([
     {end: 'manager.actions.stop()', wasDisabled: false},
@@ -185,26 +222,7 @@ describe('KeyboardSensor cleanup', () => {
   ])(
     'cleans up after $end (AutoScroller initially disabled: $wasDisabled)',
     async ({end, wasDisabled}) => {
-      const testWindow = {
-        Document: class {},
-        Element: TestElement,
-        HTMLElement: TestElement,
-        KeyboardEvent: TestKeyboardEvent,
-        frameElement: null,
-        getComputedStyle: () => ({transform: 'none'}),
-      };
-      const testDocument = Object.assign(new EventTarget(), {
-        defaultView: testWindow,
-        getAnimations: () => [],
-      }) as unknown as Document;
-      const globals = {window: testWindow, document: testDocument};
-      const originalGlobals = Object.keys(globals).map(
-        (key) =>
-          [key, Object.getOwnPropertyDescriptor(globalThis, key)] as const
-      );
-      for (const [key, value] of Object.entries(globals)) {
-        Object.defineProperty(globalThis, key, {configurable: true, value});
-      }
+      const {testDocument, restore} = stubGlobals();
 
       const manager = new AbstractDragDropManager({
         plugins: [Scroller, AutoScroller],
@@ -249,14 +267,118 @@ describe('KeyboardSensor cleanup', () => {
         }).toEqual({defaultPrevented: false, scrollerDisabled: wasDisabled});
       } finally {
         manager.destroy();
-        for (const [key, descriptor] of originalGlobals) {
-          if (descriptor) {
-            Object.defineProperty(globalThis, key, descriptor);
-          } else {
-            Reflect.deleteProperty(globalThis, key);
-          }
-        }
+        restore();
       }
     }
   );
+});
+
+describe('KeyboardSensor offset', () => {
+  async function pressArrowDown({
+    managerSensors,
+    draggableSensors,
+    updatedManagerSensors,
+    otherDraggableSensors,
+  }: {
+    managerSensors: Sensors;
+    draggableSensors?: Sensors;
+    updatedManagerSensors?: Sensors;
+    otherDraggableSensors?: Sensors;
+  }) {
+    const {testDocument, restore} = stubGlobals();
+
+    const manager = new AbstractDragDropManager({
+      plugins: [],
+      sensors: managerSensors,
+    }) as unknown as DragDropManager;
+
+    try {
+      const element = new TestElement(testDocument);
+      const source = new Draggable(
+        {
+          id: 'draggable',
+          element: element as unknown as Element,
+          sensors: draggableSensors,
+          register: false,
+        },
+        manager
+      );
+      source.register();
+
+      if (otherDraggableSensors) {
+        new Draggable(
+          {
+            id: 'other',
+            element: new TestElement(testDocument) as unknown as Element,
+            sensors: otherDraggableSensors,
+            register: false,
+          },
+          manager
+        ).register();
+      }
+
+      if (updatedManagerSensors) {
+        manager.sensors = updatedManagerSensors;
+      }
+
+      element.dispatchEvent(new TestKeyboardEvent('Enter'));
+      await manager.renderer.rendering;
+      expect(manager.dragOperation.status.dragging).toBe(true);
+      // The Feedback plugin normally measures the drag shape.
+      manager.dragOperation.shape = new Rectangle(0, 0, 10, 10);
+
+      const {y} = manager.dragOperation.position.current;
+      testDocument.dispatchEvent(new TestKeyboardEvent('ArrowDown'));
+      await manager.renderer.rendering;
+
+      return manager.dragOperation.position.current.y - y;
+    } finally {
+      manager.destroy();
+      restore();
+    }
+  }
+
+  it('moves by the offset configured on the manager', async () => {
+    expect(
+      await pressArrowDown({
+        managerSensors: [KeyboardSensor.configure({offset: 50})],
+      })
+    ).toBe(50);
+  });
+
+  it('moves by the manager offset updated after the draggable is registered', async () => {
+    expect(
+      await pressArrowDown({
+        managerSensors: [KeyboardSensor.configure({offset: 20})],
+        updatedManagerSensors: [KeyboardSensor.configure({offset: 50})],
+      })
+    ).toBe(50);
+  });
+
+  it('moves by the offset configured on the draggable', async () => {
+    expect(
+      await pressArrowDown({
+        managerSensors: [KeyboardSensor],
+        draggableSensors: [KeyboardSensor.configure({offset: 50})],
+      })
+    ).toBe(50);
+  });
+
+  it('uses the manager offset for a draggable that lists the sensor without options', async () => {
+    expect(
+      await pressArrowDown({
+        managerSensors: [KeyboardSensor.configure({offset: 50})],
+        draggableSensors: [KeyboardSensor],
+      })
+    ).toBe(50);
+  });
+
+  it('keeps the manager offset when another draggable has its own keyboard sensor', async () => {
+    expect(
+      await pressArrowDown({
+        managerSensors: [KeyboardSensor.configure({offset: 50})],
+        otherDraggableSensors: [KeyboardSensor],
+      })
+    ).toBe(50);
+  });
 });

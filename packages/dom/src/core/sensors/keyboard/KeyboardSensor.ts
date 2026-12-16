@@ -90,12 +90,15 @@ export class KeyboardSensor extends Sensor<
 
   protected listeners = new Listeners();
 
-  public bind(source: Draggable, options = this.options): CleanupFunction {
+  public bind(
+    source: Draggable,
+    options?: KeyboardSensorOptions
+  ): CleanupFunction {
     const unbind = effect(() => {
       const target = source.handle ?? source.element;
       const listener: EventListener = (event: Event) => {
         if (isKeyboardEvent(event)) {
-          this.handleSourceKeyDown(event, source, options);
+          this.handleSourceKeyDown(event, source, options ?? this.options);
         }
       };
 
@@ -209,15 +212,15 @@ export class KeyboardSensor extends Sensor<
     }
 
     if (isKeyboardKey(event, keyboardCodes.up)) {
-      this.handleMove('up', event);
+      this.handleMove('up', event, options);
     } else if (isKeyboardKey(event, keyboardCodes.down)) {
-      this.handleMove('down', event);
+      this.handleMove('down', event, options);
     }
 
     if (isKeyboardKey(event, keyboardCodes.left)) {
-      this.handleMove('left', event);
+      this.handleMove('left', event, options);
     } else if (isKeyboardKey(event, keyboardCodes.right)) {
-      this.handleMove('right', event);
+      this.handleMove('right', event, options);
     }
   }
 
@@ -230,7 +233,8 @@ export class KeyboardSensor extends Sensor<
 
   protected handleMove(
     direction: 'up' | 'down' | 'left' | 'right',
-    event: KeyboardEvent
+    event: KeyboardEvent,
+    options = this.options
   ) {
     const {shape} = this.manager.dragOperation;
     const factor = event.shiftKey ? 5 : 1;
@@ -238,7 +242,7 @@ export class KeyboardSensor extends Sensor<
       x: 0,
       y: 0,
     };
-    let offset = this.options?.offset ?? defaults.offset;
+    let offset = options?.offset ?? defaults.offset;
 
     if (typeof offset === 'number') {
       offset = {x: offset, y: offset};
