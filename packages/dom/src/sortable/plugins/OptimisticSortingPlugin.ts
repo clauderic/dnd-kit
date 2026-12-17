@@ -3,6 +3,7 @@ import type {DragDropManager} from '@dnd-kit/dom';
 import {move} from '@dnd-kit/helpers';
 import {batch} from '@dnd-kit/state';
 
+import {moveElement} from '../../utilities/element/moveElement.ts';
 import {Sortable, SortableDroppable} from '../sortable.ts';
 import {isSortable} from '../utilities.ts';
 import {
@@ -232,9 +233,9 @@ function reorder(
   targetElement: Element,
   targetIndex: number
 ) {
-  const position = targetIndex < sourceIndex ? 'afterend' : 'beforebegin';
+  const position = targetIndex < sourceIndex ? 'after' : 'before';
 
-  targetElement.insertAdjacentElement(position, sourceElement);
+  moveElement(sourceElement, position, targetElement);
 }
 
 function sortByIndex(a: Sortable, b: Sortable) {
