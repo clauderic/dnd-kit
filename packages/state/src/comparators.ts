@@ -9,7 +9,44 @@ export function deepEqual<T>(a: T, b: T): boolean {
     return a === b;
   }
 
-  if (a instanceof Set && b instanceof Set) {
+  if (typeof a !== 'object' || typeof b !== 'object') {
+    return false;
+  }
+
+  if (a instanceof Date || b instanceof Date) {
+    return (
+      a instanceof Date && b instanceof Date && a.getTime() === b.getTime()
+    );
+  }
+
+  if (a instanceof RegExp || b instanceof RegExp) {
+    return (
+      a instanceof RegExp &&
+      b instanceof RegExp &&
+      a.source === b.source &&
+      a.flags === b.flags
+    );
+  }
+
+  if (a instanceof Map || b instanceof Map) {
+    if (!(a instanceof Map) || !(b instanceof Map) || a.size !== b.size) {
+      return false;
+    }
+
+    for (const [key, value] of a) {
+      if (!b.has(key) || !deepEqual(value, b.get(key))) {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  if (a instanceof Set || b instanceof Set) {
+    if (!(a instanceof Set) || !(b instanceof Set)) {
+      return false;
+    }
+
     if (a.size !== b.size) {
       return false;
     }
@@ -21,6 +58,10 @@ export function deepEqual<T>(a: T, b: T): boolean {
     }
 
     return true;
+  }
+
+  if (Array.isArray(a) !== Array.isArray(b)) {
+    return false;
   }
 
   if (Array.isArray(a)) {
