@@ -4,7 +4,7 @@ import {useSortable} from '@dnd-kit/solid/sortable';
 import {move} from '@dnd-kit/helpers';
 import './styles.css';
 
-function SortableItem(props) {
+function SortableItem(props: {id: number; index: number}) {
   const {ref} = useSortable({
     get id() { return props.id; },
     get index() { return props.index; },

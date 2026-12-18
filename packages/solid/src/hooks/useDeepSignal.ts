@@ -1,12 +1,5 @@
-import {effect, signal, untracked} from '@dnd-kit/state';
-import {
-  createEffect,
-  createMemo,
-  createSignal,
-  onCleanup,
-  untrack,
-  type Accessor,
-} from 'solid-js';
+import {effect, signal} from '@dnd-kit/state';
+import {createEffect, createMemo, createSignal, type Accessor} from 'solid-js';
 
 /** Trigger a re-render when reading signal properties of an object. */
 export function useDeepSignal<T extends object | null | undefined>(
@@ -21,35 +14,31 @@ export function useDeepSignal<T extends object | null | undefined>(
     queued: false,
   }));
 
-  createEffect(() => {
-    const current = tracker();
+  createEffect(tracker, (current) => {
     const {target, tracked, propertyCount} = current;
     if (!target) return;
 
     current.active = true;
-    const dispose = effect(() =>
-      untrack(() => {
-        propertyCount.value;
-        let stale = false;
+    const dispose = effect(() => {
+      propertyCount.value;
+      let stale = false;
 
-        for (const [key, value] of tracked) {
-          const latestValue = (target as any)[key];
+      for (const [key, value] of tracked) {
+        const latestValue = (target as any)[key];
 
-          if (!Object.is(value, latestValue)) {
-            stale = true;
-            tracked.set(key, latestValue);
-          }
+        if (!Object.is(value, latestValue)) {
+          stale = true;
+          tracked.set(key, latestValue);
         }
+      }
 
-        // Solid may render immediately; keep those reads out of this effect.
-        if (stale) untracked(() => setDirty((value) => value + 1));
-      })
-    );
+      if (stale) setDirty((value) => value + 1);
+    });
 
-    onCleanup(() => {
+    return () => {
       current.active = false;
       dispose();
-    });
+    };
   });
 
   return () => {

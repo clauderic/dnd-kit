@@ -1,6 +1,7 @@
 import {readFileSync} from 'fs';
-import {dirname, join} from 'path';
-import {mergeConfig} from 'vite';
+import {join} from 'path';
+import {transform} from '@solidjs/compiler';
+import {mergeConfig, type UserConfig} from 'vite';
 
 const sharedPreviewHead = readFileSync(
   join(__dirname, '..', '..', 'stories-shared', 'preview-head.html'),
@@ -12,18 +13,27 @@ export default {
   stories: ['../stories/**/*.stories.tsx'],
 
   addons: [
-    getAbsolutePath('@storybook/addon-links'),
-    getAbsolutePath('@vueless/storybook-dark-mode'),
-    getAbsolutePath('@dnd-kit/storybook-addon-codesandbox'),
+    '@storybook/addon-links',
+    '@vueless/storybook-dark-mode',
+    '@dnd-kit/storybook-addon-codesandbox',
   ],
 
-  framework: {
-    name: getAbsolutePath('storybook-solidjs-vite'),
-    options: {},
-  },
+  framework: '@storybook/html-vite',
 
-  async viteFinal(config) {
+  async viteFinal(config: UserConfig) {
     return mergeConfig(config, {
+      // Storybook 9's Solid preset targets Solid 1. Compile TSX before
+      // Vite strips the types, leaving ?raw imports intact for CodeSandbox.
+      plugins: [
+        {
+          name: 'solid',
+          enforce: 'pre',
+          transform(code: string, filename: string) {
+            if (!filename.endsWith('.tsx')) return;
+            return transform(code, {filename, sourceMap: true});
+          },
+        },
+      ],
       define: {
         'process.env': {},
       },
@@ -33,7 +43,3 @@ export default {
     });
   },
 };
-
-function getAbsolutePath(value) {
-  return dirname(require.resolve(join(value, 'package.json')));
-}

@@ -19,6 +19,7 @@ import {
   SortableDroppable,
   isSortable,
   isSortableOperation,
+  resolveSortablePlugins,
 } from '@dnd-kit/dom/sortable';
 import type {SortableDisabled} from '@dnd-kit/dom/sortable';
 
@@ -325,5 +326,19 @@ describe('Sortable disabled', () => {
     sortable.disabled = false;
 
     expect(sortable.droppable.disabled).toBe(false);
+  });
+});
+
+describe('resolveSortablePlugins', () => {
+  it('passes the sortable defaults to a plugin callback', () => {
+    const sortable = new Sortable({id: 'item', index: 0}, undefined);
+    const plugins = resolveSortablePlugins((defaults) => [...defaults]);
+
+    expect(plugins.length).toBeGreaterThan(0);
+    expect(plugins).toEqual(sortable.draggable.plugins);
+  });
+
+  it('lets an explicit empty list replace the defaults', () => {
+    expect(resolveSortablePlugins([])).toEqual([]);
   });
 });

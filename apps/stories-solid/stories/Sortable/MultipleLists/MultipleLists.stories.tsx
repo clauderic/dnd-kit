@@ -1,4 +1,4 @@
-import type {Meta, StoryObj} from 'storybook-solidjs';
+import type {Meta, StoryObj} from '../../../.storybook/solid';
 
 import MultipleListsApp from './MultipleListsApp.tsx';
 import multipleListsSource from './MultipleListsApp.tsx?raw';

@@ -1,4 +1,4 @@
-import type {Meta, StoryObj} from 'storybook-solidjs';
+import type {Meta, StoryObj} from '../../.storybook/solid';
 
 import App from './DraggableApp';
 import draggableSource from './DraggableApp.tsx?raw';

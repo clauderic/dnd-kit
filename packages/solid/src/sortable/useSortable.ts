@@ -1,8 +1,12 @@
 import {type Data} from '@dnd-kit/abstract';
 import type {SortableInput} from '@dnd-kit/dom/sortable';
-import {resolveSortableTransition, Sortable} from '@dnd-kit/dom/sortable';
+import {
+  resolveSortablePlugins,
+  resolveSortableTransition,
+  Sortable,
+} from '@dnd-kit/dom/sortable';
 import {batch} from '@dnd-kit/state';
-import {createEffect, createSignal, on} from 'solid-js';
+import {createEffect, createSignal} from 'solid-js';
 
 import {useDeepSignal} from '@dnd-kit/solid/hooks';
 import {useInstance} from '@dnd-kit/solid';
@@ -15,17 +19,13 @@ export interface UseSortableInput<T extends Data = Data>
   target?: Element;
 }
 
-export function useSortable<T extends Data = Data>(
-  input: UseSortableInput<T>
-) {
-  const transition = resolveSortableTransition(input.transition);
-
+export function useSortable<T extends Data = Data>(input: UseSortableInput<T>) {
   const sortable = useInstance((manager) => {
     return new Sortable(
       {
         ...input,
         register: false,
-        transition,
+        transition: resolveSortableTransition(input.transition),
         element: input.element,
         handle: input.handle,
         target: input.target,
@@ -35,72 +35,75 @@ export function useSortable<T extends Data = Data>(
   });
   const trackedSortable = useDeepSignal(() => sortable);
 
-  const [element, setElement] = createSignal<Element | undefined>(
-    input.element
+  const [element, setElement] = createSignal(() => input.element);
+  const [handle, setHandle] = createSignal(() => input.handle);
+  const [source, setSource] = createSignal(() => input.source);
+  const [target, setTarget] = createSignal(() => input.target);
+
+  // Read nested getters and plugin callbacks here. Solid does not track
+  // reads made by the sortable setters in the effect's apply phase.
+  createEffect(
+    () => ({
+      element: element(),
+      handle: handle(),
+      source: source(),
+      target: target(),
+      id: input.id,
+      disabled: readDisabled(input.disabled),
+      alignment: input.alignment,
+      plugins: resolveSortablePlugins(input.plugins),
+      modifiers: input.modifiers,
+      sensors: input.sensors,
+      accept: input.accept,
+      type: input.type,
+      collisionPriority: input.collisionPriority,
+      transition: resolveSortableTransition(input.transition),
+      collisionDetector: input.collisionDetector,
+      data: input.data,
+    }),
+    (next) => {
+      sortable.element = next.element;
+      sortable.handle = next.handle;
+      sortable.source = next.source ?? next.element;
+      sortable.target = next.target ?? next.element;
+
+      sortable.id = next.id;
+      sortable.disabled = next.disabled ?? false;
+      sortable.alignment = next.alignment;
+      sortable.plugins = next.plugins;
+      sortable.modifiers = next.modifiers;
+      sortable.sensors = next.sensors;
+      sortable.accept = next.accept;
+      sortable.type = next.type;
+      sortable.collisionPriority = next.collisionPriority;
+      sortable.transition = next.transition;
+      sortable.collisionDetector = next.collisionDetector;
+      if (next.data) sortable.data = next.data;
+    }
   );
-  const [handle, setHandle] = createSignal<Element | undefined>(input.handle);
-  const [source, setSource] = createSignal<Element | undefined>(input.source);
-  const [target, setTarget] = createSignal<Element | undefined>(input.target);
-
-  createEffect(() => {
-    const el = element();
-    if (el) sortable.element = el;
-
-    const h = handle();
-    if (h) sortable.handle = h;
-
-    const s = source();
-    if (s) sortable.source = s;
-
-    const t = target();
-    if (t) sortable.target = t;
-
-    sortable.id = input.id;
-    sortable.disabled = input.disabled ?? false;
-    sortable.alignment = input.alignment;
-    sortable.plugins = input.plugins;
-    sortable.modifiers = input.modifiers;
-    sortable.sensors = input.sensors;
-    sortable.accept = input.accept;
-    sortable.type = input.type;
-    sortable.collisionPriority = input.collisionPriority;
-    sortable.transition = resolveSortableTransition(input.transition);
-
-    if (input.collisionDetector) {
-      sortable.collisionDetector = input.collisionDetector;
-    }
-
-    if (input.data) {
-      sortable.data = input.data;
-    }
-  });
 
   // Batch group + index updates
   createEffect(
-    on(
-      () => [input.group, input.index],
-      () => {
-        batch(() => {
-          sortable.group = input.group;
-          sortable.index = input.index;
-        });
-      }
-    )
+    () => ({group: input.group, index: input.index}),
+    ({group, index}) => {
+      batch(() => {
+        sortable.group = group;
+        sortable.index = index;
+      });
+    }
   );
 
   // Refresh shape when index changes while idle
   createEffect(
-    on(
-      () => input.index,
-      () => {
-        if (
-          sortable.manager?.dragOperation.status.idle &&
-          sortable.transition?.idle
-        ) {
-          sortable.refreshShape();
-        }
+    () => input.index,
+    () => {
+      if (
+        sortable.manager?.dragOperation.status.idle &&
+        sortable.transition?.idle
+      ) {
+        sortable.refreshShape();
       }
-    )
+    }
   );
 
   return {
@@ -115,5 +118,14 @@ export function useSortable<T extends Data = Data>(
     handleRef: setHandle,
     sourceRef: setSource,
     targetRef: setTarget,
+  };
+}
+
+function readDisabled(disabled: UseSortableInput['disabled']) {
+  if (disabled == null || typeof disabled === 'boolean') return disabled;
+
+  return {
+    draggable: disabled.draggable,
+    droppable: disabled.droppable,
   };
 }

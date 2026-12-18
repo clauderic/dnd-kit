@@ -19,10 +19,13 @@ import {draggableStyles, droppableStyles} from '/snippets/code.mdx';
 The `useDroppable` hook requires a unique `id` and returns a `ref` callback.
 
 ```tsx
+import type {ParentProps} from 'solid-js';
 import {useDroppable} from '@dnd-kit/solid';
 
-function Droppable(props) {
-  const {ref, isDropTarget} = useDroppable({id: props.id});
+function Droppable(props: ParentProps<{id: string}>) {
+  const {ref, isDropTarget} = useDroppable({
+    get id() { return props.id; },
+  });
 
   return (
     <div ref={ref} data-highlight={isDropTarget()}>
@@ -84,7 +87,7 @@ function Draggable() {
 }
 
 export default function App() {
-  const [parent, setParent] = createSignal(undefined);
+  const [parent, setParent] = createSignal<string | number>();
   return (
     <DragDropProvider
       onDragEnd={(event) => {
@@ -104,9 +107,10 @@ export default function App() {
 `.trim();
 
 export const code = `
+import type {ParentProps} from 'solid-js';
 import {useDroppable} from '@dnd-kit/solid';
 
-export function Droppable(props) {
+export function Droppable(props: ParentProps) {
   const {ref, isDropTarget} = useDroppable({id: 'droppable'});
 
   return (

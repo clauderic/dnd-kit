@@ -1,6 +1,7 @@
 export {
   Sortable,
   defaultSortableTransition,
+  resolveSortablePlugins,
   resolveSortableTransition,
   SortableDraggable,
   SortableDroppable,
