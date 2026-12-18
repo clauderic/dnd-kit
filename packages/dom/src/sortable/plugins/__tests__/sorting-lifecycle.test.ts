@@ -1,4 +1,4 @@
-import {afterEach, describe, expect, it} from 'bun:test';
+import {afterEach, describe, expect, it, mock} from 'bun:test';
 import {DragDropManager} from '@dnd-kit/abstract';
 import {effect} from '@dnd-kit/state';
 import {Rectangle} from '@dnd-kit/geometry';
@@ -19,6 +19,44 @@ afterEach(() => {
 });
 
 describe('optimistic sorting completion', () => {
+  it('uses moveBefore with the node immediately after the target', async () => {
+    const {manager, parent} = createSetup();
+    const plugin = new OptimisticSortingPlugin(manager);
+    cleanup.push(() => plugin.destroy());
+    const [source, target] = parent.children;
+    const nextSibling = {nodeType: 8}; // A comment between sortable elements.
+    const moveBefore = mock(() => {});
+    Object.assign(parent, {moveBefore});
+    Object.assign(target, {parentNode: parent, nextSibling});
+
+    await manager.actions.setDropTarget('1');
+
+    expect(moveBefore).toHaveBeenCalledWith(source, nextSibling);
+    expect(target.insertAdjacentElement).not.toHaveBeenCalled();
+  });
+
+  for (const scenario of ['unsupported', 'different roots']) {
+    it(`falls back to insertAdjacentElement (${scenario})`, async () => {
+      const {manager, parent} = createSetup(2);
+      const plugin = new OptimisticSortingPlugin(manager);
+      cleanup.push(() => plugin.destroy());
+      const [source, target] = parent.children;
+      const moveBefore = mock(() => {});
+      Object.assign(target, {parentNode: parent, nextSibling: null});
+      Object.assign(parent, {
+        moveBefore: scenario === 'unsupported' ? undefined : moveBefore,
+      });
+      if (scenario === 'different roots') {
+        Object.assign(source, {getRootNode: () => source});
+      }
+
+      await manager.actions.setDropTarget('1');
+
+      expect(moveBefore).not.toHaveBeenCalled();
+      expect(parent.children[1]).toBe(source);
+    });
+  }
+
   it('returns work covering source acknowledgment', async () => {
     const setup = createSetup();
     const plugin = new OptimisticSortingPlugin(setup.manager);

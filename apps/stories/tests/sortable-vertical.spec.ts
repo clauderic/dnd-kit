@@ -6,6 +6,19 @@ sortableVerticalTests({
   withDragHandle: 'react-sortable-vertical-list--with-drag-handle',
 });
 
+test('moveBefore preserves focus during optimistic sorting', async ({dnd}) => {
+  await dnd.goto('react-sortable-vertical-list--basic-setup');
+  await dnd.keyboard.pickup(dnd.items.first());
+  await expect(dnd.dragging).toBeFocused();
+
+  await dnd.keyboard.move('down');
+  await expect(dnd.items.first()).toHaveText('2');
+  await expect(dnd.dragging).toBeFocused();
+  await dnd.keyboard.cancel();
+  await dnd.waitForDrop();
+  await expect(dnd.items.first()).toHaveText('1');
+});
+
 test.describe('Sortable anchor elements', () => {
   test.beforeEach(async ({dnd}) => {
     await dnd.goto('react-sortable-vertical-list--anchor-elements');

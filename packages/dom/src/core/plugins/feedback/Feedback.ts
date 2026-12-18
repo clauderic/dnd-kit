@@ -517,6 +517,7 @@ export class Feedback extends Plugin<DragDropManager, FeedbackOptions> {
 
         if (
           placeholder &&
+          feedbackElement.nextSibling !== placeholder &&
           ((!isDragging && moved) ||
             placeholder.parentElement !== feedbackElement.parentElement) &&
           feedbackElement.isConnected

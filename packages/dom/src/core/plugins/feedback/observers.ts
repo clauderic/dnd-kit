@@ -7,6 +7,7 @@ import {
 } from '@dnd-kit/dom/utilities';
 import {Rectangle, type Coordinates} from '@dnd-kit/geometry';
 
+import {moveElement} from '../../../utilities/element/moveElement.ts';
 import {CSS_PREFIX, IGNORED_ATTRIBUTES, IGNORED_STYLES} from './constants.ts';
 import {isTableRow} from './utilities.ts';
 
@@ -96,7 +97,7 @@ export function createDocumentMutationObserver(
           (!placeholder || element.nextElementSibling !== placeholder)
         ) {
           if (placeholder) {
-            element.insertAdjacentElement('afterend', placeholder);
+            moveElement(placeholder, 'after', element);
           }
           showPopover(feedbackElement);
           return;
@@ -107,7 +108,7 @@ export function createDocumentMutationObserver(
           node.contains(placeholder) &&
           placeholder.previousElementSibling !== element
         ) {
-          placeholder.insertAdjacentElement('beforebegin', element);
+          moveElement(element, 'before', placeholder);
           showPopover(feedbackElement);
           return;
         }
@@ -124,7 +125,7 @@ export function createDocumentMutationObserver(
       placeholder.isConnected &&
       element.nextElementSibling !== placeholder
     ) {
-      element.insertAdjacentElement('afterend', placeholder);
+      moveElement(placeholder, 'after', element);
       showPopover(feedbackElement);
     }
   });
