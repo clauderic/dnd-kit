@@ -1,5 +1,27 @@
 # @dnd-kit/abstract
 
+## 0.6.0
+
+### Minor Changes
+
+- [#2230](https://github.com/clauderic/dnd-kit/pull/2230) [`570202a`](https://github.com/clauderic/dnd-kit/commit/570202a48ad14e688c193b752c7bd0f6511cbf97) Thanks [@clauderic](https://github.com/clauderic)! - Prevent layout feedback from repeatedly changing collision targets in auto-height columns and nested sortable layouts, while preserving immediate direction changes.
+
+  Default rectangular collision detection prefers the smallest target containing the pointer, keeping nested containers ahead of their parents when they resize. Explicit `pointerIntersection` retains center-distance ranking. The shape fallback uses the initial drag footprint translated by the resolved transform, and ranks intersecting shapes by distance to their nearest edge. Visual feedback can resize without admitting a different destination; explicit shape detectors and custom detectors continue to receive live geometry.
+
+  Collision observation coalesces geometry and input changes, retains pending results through rendering and public suspension, and reconciles the latest accepted input before drop. DOM rendering now includes batched collision measurement, covering both synchronous placement commits and layout written by returned asynchronous handlers without sortable-specific measurement bookkeeping. Measurements also refresh on scroll events and project newly started ancestor animations without a cached animation list. Strict descendants of the dragged subtree are excluded from collision candidates. Clone feedback updates its child targets together with the cloned tree, so collisions never retain detached header proxies; the source root also maps to its layout placeholder when its drop target is a separate descendant.
+
+  Promises returned directly from action-owned `dragmove` and `dragover` listeners now contribute to action completion. Target actions finish their handlers and rendering before another collision decision or normal drop; default pointer movement remains immediate and cancellation does not wait. Relative commands are sequenced inside the action layer. Completed target actions consume the collision result of their own layout so stationary nested-grid transfers cannot trigger another placement merely by changing that result. Keyboard commands finish as part of their original input without an extra synthetic `dragmove` for position compensation. Keyboard sorting prefers siblings within the highest collision-priority tier before considering other groups, and excludes the source itself even when its drop target is a separate header. Higher explicit priorities and cross-group fallback remain available. Application options, event fields, detector signatures, package exports, and the generic `Plugin` class are unchanged.
+
+### Patch Changes
+
+- [#2230](https://github.com/clauderic/dnd-kit/pull/2230) [`159fea7`](https://github.com/clauderic/dnd-kit/commit/159fea795c79280cee534888149642d91489f370) Thanks [@clauderic](https://github.com/clauderic)! - Keep drag startup, queued movement, cancellation, and drop cleanup bound to the operation that owns them. Releasing the pointer before the next frame now includes the last queued move. When multiple listeners suspend a drop, all must resume before it proceeds, and any abort releases it.
+
+  Reduce repeated layout reads and allocations in snapshots, position tracking, scroll measurement, and collision detection. Public event signatures, status values, and package exports are unchanged.
+
+- Updated dependencies [[`159fea7`](https://github.com/clauderic/dnd-kit/commit/159fea795c79280cee534888149642d91489f370)]:
+  - @dnd-kit/geometry@0.6.0
+  - @dnd-kit/state@0.6.0
+
 ## 0.5.4
 
 ### Patch Changes
