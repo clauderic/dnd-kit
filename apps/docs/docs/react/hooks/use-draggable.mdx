@@ -1,7 +1,7 @@
 ---
 title: 'useDraggable'
 metaTitle: 'useDraggable Hook - React | dnd kit'
-description: 'Use the `useDraggable` hook to make draggable elements that can dropped over droppable targets.'
+description: 'Use the `useDraggable` hook to make draggable elements that can be dropped over droppable targets.'
 icon: 'bullseye-pointer'
 ---
 
@@ -97,7 +97,7 @@ The `useDraggable` hook returns an object containing the following properties:
 </ResponseField>
 
 <ResponseField name="draggable" type="Draggable">
-  The [draggable](concepts/draggable) instance that is created by the `useDraggable` hook.
+  The [draggable](/concepts/draggable) instance that is created by the `useDraggable` hook.
 </ResponseField>
 
 ## Guides
@@ -228,7 +228,7 @@ The `<DragOverlay>` component will only render its children when a drag operatio
  You should only render the `<DragOverlay>` component once per [DragDropProvider](/react/components/drag-drop-provider) component.
 </Warning>
 
-To get around the fact that the `<DragOverlay>` component should only rendered once, you can also pass a function as a child to the `<DragOverlay>` component, which will receive the `source` as an argument. This can be useful for rendering a clone of the source element while it is being dragged.
+To get around the fact that the `<DragOverlay>` component should only be rendered once, you can also pass a function as a child to the `<DragOverlay>` component, which will receive the `source` as an argument. This can be useful for rendering a clone of the source element while it is being dragged.
 
 ```jsx
 import {useDraggable, DragOverlay} from '@dnd-kit/react';
