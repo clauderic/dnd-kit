@@ -182,10 +182,11 @@ function App() {
 
 The plugin automatically sets the following attributes on draggable activator elements (the handle or, if no handle is set, the draggable element itself):
 
-- `role="button"` — unless the element is already a `<button>` or has an explicit `role`
+- `role="button"`: unless the element is already a `<button>`, is a link (`<a>` with an `href`), or has an explicit `role`
 - `aria-roledescription="draggable"`
 - `aria-describedby` — points to a hidden element containing screen reader instructions
-- `aria-pressed` and `aria-grabbed` — reflect the current dragging state
+- `aria-grabbed`: reflects the current dragging state
+- `aria-pressed`: reflects the current dragging state, only set when the activator's role is `button`
 - `aria-disabled` — reflects the disabled state of the draggable
 - `tabindex="0"` — ensures the element is focusable (added when the element is not natively focusable)
 
