@@ -95,7 +95,8 @@ export class Draggable<
   public accessor type: Type | undefined;
 
   /** The sensors associated with the draggable entity */
-  public sensors: Sensors | undefined;
+  @reactive
+  public accessor sensors: Sensors | undefined;
 
   /** The modifiers associated with the draggable entity */
   @reactive
