@@ -16,8 +16,11 @@ export function getWindow(
     return window;
   }
 
-  if ('defaultView' in target) {
-    return (target.defaultView as typeof window | null) ?? window;
+  // Only a document has a `defaultView`. Checking for the property instead of
+  // the node type would also match elements that define their own
+  // `defaultView`, such as a custom element with a property of that name.
+  if (target.nodeType === Node.DOCUMENT_NODE) {
+    return (target as Document).defaultView ?? window;
   }
 
   return target.ownerDocument?.defaultView ?? window;
