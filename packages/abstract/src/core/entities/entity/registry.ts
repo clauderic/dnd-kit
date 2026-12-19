@@ -65,7 +65,9 @@ export class EntityRegistry<T extends Entity> {
    */
   public register = (key: UniqueIdentifier, value: T) => {
     const currentValue = this.map.get(key);
-    const unregister = () => this.unregister(key, value);
+    // Unregister under the entity's current key, which moves if its id changes
+    const unregister = () =>
+      this.unregister(this.keys.get(value) ?? key, value);
 
     if (currentValue === value) return unregister;
 
@@ -92,6 +94,18 @@ export class EntityRegistry<T extends Entity> {
     this.map.set(key, value);
     this.keys.set(value, key);
     this.changed();
+
+    // An entity whose id changed while it was registered keeps the effects it
+    // already has. Creating a second set would overwrite the stored cleanup
+    // and leak the first. This also covers two entities swapping ids, where
+    // the other entity has already taken this entity's previous key.
+    if (
+      existingKey !== undefined &&
+      existingKey !== key &&
+      this.cleanupFunctions.has(value)
+    ) {
+      return unregister;
+    }
 
     const cleanup = effects(...value.effects());
     this.cleanupFunctions.set(value, cleanup);

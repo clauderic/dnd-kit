@@ -9,6 +9,29 @@ function createDraggables(manager: DragDropManager, count: number) {
   );
 }
 
+function createCountedDraggable(
+  manager: DragDropManager,
+  id: string,
+  counter: {active: number}
+) {
+  return new Draggable(
+    {
+      id,
+      register: false,
+      effects: () => [
+        () => {
+          counter.active++;
+
+          return () => {
+            counter.active--;
+          };
+        },
+      ],
+    },
+    manager
+  );
+}
+
 function cpuTimeToMountAndUnmount(count: number) {
   const manager = new DragDropManager();
   const registry = manager.registry.draggables;
@@ -74,6 +97,56 @@ describe('EntityRegistry', () => {
     expect(registry.has('old')).toBe(false);
     expect(registry.get('new')).toBe(draggable);
     expect(Array.from(registry)).toEqual([draggable]);
+
+    manager.destroy();
+  });
+
+  it('keeps one set of effects when a registered entity changes id', async () => {
+    const manager = new DragDropManager();
+    const registry = manager.registry.draggables;
+    const counter = {active: 0};
+    const draggable = createCountedDraggable(manager, 'old', counter);
+    const cleanup = draggable.register()!;
+
+    draggable.id = 'new';
+    await Promise.resolve();
+
+    expect(registry.get('new')).toBe(draggable);
+    expect(counter.active).toBe(1);
+
+    // Adapters call the cleanup returned by register() on unmount
+    cleanup();
+
+    expect(registry.has('new')).toBe(false);
+    expect(counter.active).toBe(0);
+
+    manager.destroy();
+  });
+
+  it('keeps one set of effects per entity when two entities swap ids', async () => {
+    const manager = new DragDropManager();
+    const registry = manager.registry.draggables;
+    const first = {active: 0};
+    const second = {active: 0};
+    const a = createCountedDraggable(manager, 'a', first);
+    const b = createCountedDraggable(manager, 'b', second);
+
+    a.register();
+    b.register();
+
+    a.id = 'b';
+    b.id = 'a';
+    await Promise.resolve();
+
+    expect(registry.get('b')).toBe(a);
+    expect(registry.get('a')).toBe(b);
+    expect([first.active, second.active]).toEqual([1, 1]);
+
+    a.unregister();
+    b.unregister();
+
+    expect(Array.from(registry)).toEqual([]);
+    expect([first.active, second.active]).toEqual([0, 0]);
 
     manager.destroy();
   });
