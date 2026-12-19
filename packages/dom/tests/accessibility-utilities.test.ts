@@ -2,6 +2,7 @@ import {describe, expect, it} from 'bun:test';
 
 import {
   implicitRole,
+  isFocusable,
   supportsPressedState,
 } from '../src/core/plugins/accessibility/utilities.ts';
 
@@ -19,6 +20,14 @@ function createElement(
     hasAttribute: (name: string) => name in values,
   } as Element;
 }
+
+describe('isFocusable', () => {
+  it('only treats anchors with an href as natively focusable', () => {
+    expect(isFocusable(createElement(null, 'A'))).toBe(false);
+    expect(isFocusable(createElement(null, 'A', {href: ''}))).toBe(true);
+    expect(isFocusable(createElement(null, 'A', {href: '/'}))).toBe(true);
+  });
+});
 
 describe('implicitRole', () => {
   it('returns the native role of buttons and links', () => {

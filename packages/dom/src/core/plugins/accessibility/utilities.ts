@@ -1,7 +1,9 @@
 export function isFocusable(element: Element) {
   const tagName = element.tagName.toLowerCase();
 
-  return ['input', 'select', 'textarea', 'a', 'button'].includes(tagName);
+  if (tagName === 'a') return element.hasAttribute('href');
+
+  return ['input', 'select', 'textarea', 'button'].includes(tagName);
 }
 
 export function implicitRole(element: Element) {
