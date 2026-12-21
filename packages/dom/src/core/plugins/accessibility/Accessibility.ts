@@ -96,15 +96,19 @@ export class Accessibility extends Plugin<DragDropManager> {
             if (!element) return;
 
             const announcement = getAnnouncement?.(event, manager);
+            const debounced = debouncedEvents.includes(eventName);
+
+            // Non-debounced events supersede a pending dragover or dragmove
+            // announcement, even when they have nothing to announce.
+            if (!debounced) debouncedUpdateAnnouncement.cancel();
 
             if (announcement && element.nodeValue !== announcement) {
               latestAnnouncement = announcement;
 
-              if (debouncedEvents.includes(eventName)) {
+              if (debounced) {
                 debouncedUpdateAnnouncement();
               } else {
                 scheduleUpdateAnnouncement();
-                debouncedUpdateAnnouncement.cancel();
               }
             }
           }
@@ -212,6 +216,7 @@ export class Accessibility extends Plugin<DragDropManager> {
 
     this.destroy = () => {
       super.destroy();
+      debouncedUpdateAnnouncement.cancel();
       hiddenTextElement?.remove();
       liveRegionElement?.remove();
       eventListeners.forEach((unsubscribe) => unsubscribe());
