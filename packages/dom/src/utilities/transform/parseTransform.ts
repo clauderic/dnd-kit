@@ -23,12 +23,17 @@ export function parseTransform(computedStyles: {
     return null;
   }
 
+  const scaleX = parsedScale?.x ?? 1;
+  const scaleY = parsedScale?.y ?? 1;
+
+  // CSS applies `translate`, then `scale`, then `transform`, so the
+  // translation of the transform matrix is scaled by the `scale` property.
   return {
-    x: (parsedTranslate?.x ?? 0) + (parsedMatrix?.x ?? 0),
-    y: (parsedTranslate?.y ?? 0) + (parsedMatrix?.y ?? 0),
+    x: (parsedTranslate?.x ?? 0) + scaleX * (parsedMatrix?.x ?? 0),
+    y: (parsedTranslate?.y ?? 0) + scaleY * (parsedMatrix?.y ?? 0),
     z: parsedTranslate?.z ?? 0,
-    scaleX: (parsedScale?.x ?? 1) * (parsedMatrix?.scaleX ?? 1),
-    scaleY: (parsedScale?.y ?? 1) * (parsedMatrix?.scaleY ?? 1),
+    scaleX: scaleX * (parsedMatrix?.scaleX ?? 1),
+    scaleY: scaleY * (parsedMatrix?.scaleY ?? 1),
   };
 }
 
