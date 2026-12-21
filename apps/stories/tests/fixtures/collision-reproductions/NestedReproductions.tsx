@@ -235,7 +235,6 @@ export function NestedReproductions({
 }: {
   scenario?: Scenario;
 }) {
-  // Keying keeps changing Storybook args equivalent to Reset layout.
   return <Reproduction key={scenario} scenario={scenario} />;
 }
 
@@ -376,9 +375,9 @@ function Reproduction({scenario}: {scenario: Scenario}) {
           <a href="https://github.com/clauderic/dnd-kit/pull/1610">PR #1610</a>{' '}
           ·{' '}
           <a href="https://github.com/clauderic/dnd-kit/pull/1524">PR #1524</a>.
-          Suggested viewport: 1440 × 1100 for the story iframe. On smaller
-          previews, scroll the source handle into view before starting a drag
-          and measure its coordinates after scrolling.
+          The test fixture uses a 1440 × 1100 viewport. On smaller previews,
+          scroll the source handle into view before starting a drag and measure
+          its coordinates after scrolling.
         </p>
         <div className={styles.Toolbar}>
           <button

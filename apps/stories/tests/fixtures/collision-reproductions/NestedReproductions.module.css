@@ -69,7 +69,6 @@
 }
 .Container,
 .Item {
-  /* Shared preview styles lay out every section and halve its child widths. */
   display: block;
   margin: 0;
   max-width: none;

@@ -1,11 +1,17 @@
 import {afterEach, describe, expect, it, mock} from 'bun:test';
 import {
+  CollisionType,
   DragDropManager,
   Draggable as AbstractDraggable,
   Droppable as AbstractDroppable,
 } from '@dnd-kit/abstract';
 import type {CollisionDetector} from '@dnd-kit/abstract';
-import {closestCorners, pointerIntersection} from '@dnd-kit/collision';
+import {
+  closestCorners,
+  pointerIntersection,
+  shapeIntersection,
+} from '@dnd-kit/collision';
+import {DragDropManager as DOMManager} from '@dnd-kit/dom';
 import {Sortable} from '@dnd-kit/dom/sortable';
 import {ProxiedElements} from '@dnd-kit/dom/utilities';
 import {Rectangle} from '@dnd-kit/geometry';
@@ -307,6 +313,79 @@ describe('DOM droppable structural eligibility', () => {
     reparent(host, nestedDocument);
     Object.assign(frameDocument.defaultView!, {frameElement: null});
     expect(createTarget(child).accepts(source)).toBe(true);
+  });
+});
+
+describe('Default sortable collision detection across groups', () => {
+  function setup(collisionDetector?: CollisionDetector) {
+    const manager = new DOMManager({plugins: [], sensors: []});
+    const {dragOperation} = manager;
+    const wrapper = createElement();
+    const group = createTarget(wrapper, 0);
+    const options = {index: 0, register: false, plugins: [], transition: null};
+    const source = new Sortable(
+      {...options, id: 'source', group: 'A'},
+      manager
+    );
+    const child = new Sortable(
+      {
+        ...options,
+        id: 'child',
+        group: group.id,
+        element: createElement(wrapper),
+        collisionDetector,
+      },
+      manager
+    );
+    manager.registry.register(source.draggable);
+    manager.registry.register(group);
+    dragOperation.sourceIdentifier = source.id;
+    dragOperation.position.reset({x: 99.75, y: 50});
+    dragOperation.shape = new Rectangle(50, 20, 120, 60);
+    group.shape = new Rectangle(100, 0, 100, 100);
+    child.droppable.shape = new Rectangle(110, 10, 80, 80);
+    cleanups.push(() => {
+      child.destroy();
+      source.destroy();
+      manager.destroy();
+    });
+
+    const detect = () =>
+      child.droppable.collisionDetector({
+        dragOperation,
+        droppable: child.droppable,
+      });
+    return {source, child, group, dragOperation, detect};
+  }
+
+  it('allows shape overlap on the first crossing in either direction', () => {
+    const {dragOperation, detect} = setup();
+    expect(detect()).toBeNull();
+    dragOperation.position.current = {x: 100.25, y: 50};
+    expect(detect()?.type).toBe(CollisionType.ShapeIntersection);
+    dragOperation.position.current = {x: 99.75, y: 50};
+    expect(detect()).toBeNull();
+  });
+
+  it('keeps same-group overlap and separate append targets actionable', () => {
+    const {source, child, group, detect} = setup();
+    source.group = group.id;
+    expect(detect()?.type).toBe(CollisionType.ShapeIntersection);
+    source.group = 'A';
+    group.element = createElement();
+    expect(detect()?.type).toBe(CollisionType.ShapeIntersection);
+    group.element = child.droppable.element;
+    expect(detect()?.type).toBe(CollisionType.ShapeIntersection);
+  });
+
+  it('honors an explicit detector until reset and preserves direct pointer hits', () => {
+    const {child, detect} = setup(shapeIntersection);
+    expect(detect()?.type).toBe(CollisionType.ShapeIntersection);
+    child.collisionDetector = undefined;
+    expect(detect()).toBeNull();
+    // An overflowing child can contain the pointer outside its wrapper.
+    child.droppable.shape = new Rectangle(90, 10, 100, 80);
+    expect(detect()?.type).toBe(CollisionType.PointerIntersection);
   });
 });
 
