@@ -47,37 +47,45 @@ export function getScrollBounds(
     ? (viewport?.height ?? view.innerHeight)
     : element.clientHeight;
   const rangeX = element.scrollWidth - width;
+  const rangeY = element.scrollHeight - height;
   const styles = getComputedStyles(element, true);
   // Element flow adjustments do not apply to the viewport's formatting context.
   const hasNegativeScrollLeft = isViewport
     ? styles.direction === 'rtl'
     : isHorizontalScrollReversed(styles);
+  const hasNegativeScrollTop = !isViewport && isVerticalScrollReversed(styles);
   const x = element.scrollLeft;
   const y = element.scrollTop;
   const minX = hasNegativeScrollLeft ? -rangeX : 0;
   const maxX = hasNegativeScrollLeft ? 0 : rangeX;
-  const maxY = element.scrollHeight - height;
+  const minY = hasNegativeScrollTop ? -rangeY : 0;
+  const maxY = hasNegativeScrollTop ? 0 : rangeY;
 
   return {
     position: {
       current: {x, y},
-      min: {x: minX, y: 0},
+      min: {x: minX, y: minY},
       max: {x: maxX, y: maxY},
     },
-    isTop: y <= 0,
+    isTop: y <= minY,
     isLeft: x <= minX,
     isBottom: y >= maxY,
     isRight: x >= maxX,
   };
 }
 
-function isHorizontalScrollReversed(styles: CSSStyleDeclaration): boolean {
-  const {direction, display, writingMode} = styles;
-  const isVertical =
+function isVerticalWritingMode(writingMode: string): boolean {
+  return (
     writingMode === 'vertical-lr' ||
     writingMode === 'vertical-rl' ||
     writingMode === 'sideways-lr' ||
-    writingMode === 'sideways-rl';
+    writingMode === 'sideways-rl'
+  );
+}
+
+function isHorizontalScrollReversed(styles: CSSStyleDeclaration): boolean {
+  const {direction, display, writingMode} = styles;
+  const isVertical = isVerticalWritingMode(writingMode);
   const isReversed = isVertical
     ? writingMode === 'vertical-rl' || writingMode === 'sideways-rl'
     : direction === 'rtl';
@@ -91,6 +99,30 @@ function isHorizontalScrollReversed(styles: CSSStyleDeclaration): boolean {
   const isHorizontalMainAxis = isVertical ? !isRow : isRow;
   // Flex reversal changes the scroll origin on the main or cross axis.
   const isFlexReversed = isHorizontalMainAxis
+    ? flexDirection === 'row-reverse' || flexDirection === 'column-reverse'
+    : flexWrap === 'wrap-reverse';
+
+  return isReversed !== isFlexReversed;
+}
+
+// Whether the scroll origin is at the bottom, so that `scrollTop` goes from
+// `-(scrollHeight - clientHeight)` to `0`, as in a `column-reverse` flex container.
+function isVerticalScrollReversed(styles: CSSStyleDeclaration): boolean {
+  const {direction, display, writingMode} = styles;
+  const isVertical = isVerticalWritingMode(writingMode);
+  // The vertical axis is the inline axis in vertical writing modes. It starts at
+  // the bottom for `sideways-lr`, and for right-to-left text in the others.
+  const isReversed =
+    isVertical && (writingMode === 'sideways-lr') !== (direction === 'rtl');
+
+  if (display !== 'flex' && display !== 'inline-flex') {
+    return isReversed;
+  }
+
+  const {flexDirection, flexWrap} = styles;
+  const isRow = flexDirection === 'row' || flexDirection === 'row-reverse';
+  const isVerticalMainAxis = isVertical ? isRow : !isRow;
+  const isFlexReversed = isVerticalMainAxis
     ? flexDirection === 'row-reverse' || flexDirection === 'column-reverse'
     : flexWrap === 'wrap-reverse';
 
