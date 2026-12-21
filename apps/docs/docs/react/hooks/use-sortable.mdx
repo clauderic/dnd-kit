@@ -110,6 +110,8 @@ The `useSortable` hook accepts all of the same arguments as the [useDraggable](/
 
 <ParamField path="group" type="string | number | Symbol">
   An optional identifier for grouping sortable items. Items with the same `group` can be sorted within the same list — useful for [multi-list sortable layouts](/react/guides/multiple-sortable-lists). Items without a `group` are treated as belonging to the same implicit group.
+
+  If a droppable with the group's ID wraps its items, the default sortable detector waits for the pointer to enter that group before using shape overlap to target its items from another group. This keeps a wide card from pulling a nested list under the pointer as you drag past it. Direct pointer hits and custom detectors still work as usual.
 </ParamField>
 
 <ParamField path="collisionDetector" type="(input: CollisionDetectorInput) => Collision | null">

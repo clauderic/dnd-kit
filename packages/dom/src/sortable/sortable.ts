@@ -9,7 +9,7 @@ import type {
   Type,
   UniqueIdentifier,
 } from '@dnd-kit/abstract';
-import {resolveCustomizable} from '@dnd-kit/abstract';
+import {CollisionType, resolveCustomizable} from '@dnd-kit/abstract';
 import {
   defaultCollisionDetection,
   type CollisionDetector,
@@ -65,6 +65,39 @@ const defaultPlugins: PluginConstructor[] = [
   OptimisticSortingPlugin,
 ];
 
+const sortableCollisionDetection: CollisionDetector = (input) => {
+  const collision = defaultCollisionDetection(input);
+  if (collision?.type !== CollisionType.ShapeIntersection) return collision;
+
+  const {dragOperation, droppable} = input;
+  const {source} = dragOperation;
+  if (
+    !(source instanceof SortableDraggable) ||
+    !(droppable instanceof SortableDroppable)
+  ) {
+    return collision;
+  }
+
+  const {group, element, manager} = droppable;
+  if (group == null || group === source.group || !element) return collision;
+
+  // A wide card can overlap a child from outside its group. Transferring
+  // there can move the group across the grid and reverse the next move.
+  // A separate append target can share the group ID without wrapping its items.
+  const container = manager?.registry.droppables.get(group);
+  if (
+    container?.shape &&
+    !container.disabled &&
+    container.element !== element &&
+    container.element?.contains(element) &&
+    !container.shape.containsPoint(dragOperation.position.current)
+  ) {
+    return null;
+  }
+
+  return collision;
+};
+
 export interface SortableInput<T extends Data>
   extends Omit<DraggableInput<T>, 'disabled' | 'plugins'>,
     Omit<DroppableInput<T>, 'disabled'> {
@@ -88,6 +121,9 @@ export interface SortableInput<T extends Data>
 
   /**
    * The optional unique identifier of the group that the sortable item belongs to.
+   * When a droppable with this ID wraps the item, the default detector waits for
+   * the pointer to enter that group before using shape overlap with its items
+   * to transfer a sortable from another group.
    */
   group?: UniqueIdentifier;
   /**
@@ -216,6 +252,7 @@ export class Sortable<T extends Data = Data> {
       manager,
       this
     );
+    this.collisionDetector = input.collisionDetector;
     this.draggable = new SortableDraggable<T>(
       {
         ...input,
@@ -467,7 +504,7 @@ export class Sortable<T extends Data = Data> {
   }
 
   public set collisionDetector(value: CollisionDetector | undefined) {
-    this.droppable.collisionDetector = value ?? defaultCollisionDetection;
+    this.droppable.collisionDetector = value ?? sortableCollisionDetection;
   }
 
   public set alignment(value: Alignment | undefined) {
