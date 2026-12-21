@@ -18,7 +18,7 @@ Keep the public detector signatures, collision events, observer methods and pack
 
 ## Reproductions created and verified
 
-Seven stories and fourteen browser comparisons run the real pointer sensor, browser layout, React renderer, default collision detector and feedback. Twelve additional abstract tests isolate update delivery using real rectangles and package collision algorithms. These began as **characterization tests** describing the existing bugs. They have now been converted into regressions asserting the desired behavior and expanded with lifecycle, geometry, scrolling, and keyboard cases.
+The original seven stories and fourteen browser comparisons ran the real pointer sensor, browser layout, React renderer, default collision detector and feedback. Twelve additional abstract tests isolate update delivery using real rectangles and package collision algorithms. These began as **characterization tests** describing the existing bugs. They have now been converted into regressions asserting the desired behavior and expanded with lifecycle, geometry, scrolling, and keyboard cases.
 
 | Case                                                                 | Baseline result                                                                                   | With PR notifier                                                                    | What it isolates                                                                      |
 | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
@@ -30,7 +30,7 @@ Seven stories and fourteen browser comparisons run the real pointer sensor, brow
 | Puck-style grid adapted from #1610                                   | Child transfers from nested to root, width 274→320px                                              | Same size transition exercised                                                      | Nested layout/resize control; this particular replay did not produce an endless cycle |
 | Variable-size Puck-style blocks                                      | Size 320×260→274×156px exercised                                                                  | Same size transition exercised                                                      | Changes in both width and height; a control, not a separate confirmed endless cycle   |
 
-The historical PRs were read and adapted to today's hooks and plugins: [#1610](https://github.com/clauderic/dnd-kit/pull/1610) supplied the Puck-style nested grid; [#1524](https://github.com/clauderic/dnd-kit/pull/1524) supplied recursive lists/root transfers and descendant eligibility. These are current-API reproductions, not exact historical checkouts. The nested stories add explicit root/children drop surfaces, deterministic sizing and trace instrumentation. A defensive application move guard prevents corrupting the tree while leaving invalid collisions visible. Nested stories handle moves themselves and prevent the optimistic fallback; the vertical control exercises the actual optimistic plugin.
+The fixtures adapt the Puck-style nested grid from [#1610](https://github.com/clauderic/dnd-kit/pull/1610) and recursive lists, root transfers and descendant eligibility from [#1524](https://github.com/clauderic/dnd-kit/pull/1524) to today's hooks and plugins. The nested fixtures add explicit root and child drop surfaces, deterministic sizing and trace instrumentation. A defensive application move guard prevents corrupting the tree while leaving invalid collisions visible. Nested fixtures handle moves themselves and prevent the optimistic fallback. The vertical control exercises the actual optimistic plugin.
 
 ### Run
 
@@ -51,19 +51,15 @@ Omit `DND_BROWSER_CHANNEL=chrome` to use Playwright's installed Chromium. The co
 
 Individual `collision-evidence.json` and `nested-collision-evidence.json` files are written beneath `apps/stories/test-results/collision-reproductions`. They contain pointer positions, ordered candidates, source and target geometry, and applied targets. Nested traces also contain group/tree changes and descendant flags. Instrumentation reads signals inside `untracked` and does not add dependencies to the notifier effect.
 
-### Open manually
+### Inspect a reproduction
 
-Run `bun run dev -- --ci --no-open` from `apps/stories`, then open:
+[Playwright](../../apps/stories/tests/collision-reproductions.spec.ts) mounts all eight [collision fixtures](../../apps/stories/tests/fixtures/collision-reproductions/index.tsx) directly in the browser. They are excluded from the published Storybook. To inspect the Puck grid, run this command from `apps/stories` and step through the test in the Playwright Inspector.
 
-- [Auto-height Kanban](http://localhost:6006/iframe.html?id=react-sortable-collision-reproductions--kanban&viewMode=story): drag 3 from its center to `(A.left + 231, A.top + 50)`, then alternate y by 1px. Both columns remain outside the pointer while overlapping the dragged shape.
-- [Sortable Kanban control](http://localhost:6006/iframe.html?id=react-sortable-collision-reproductions--sortable-kanban&viewMode=story): repeat the same path with item targets.
-- [Vertical reversal](http://localhost:6006/iframe.html?id=react-sortable-collision-reproductions--vertical-reversal&viewMode=story): drag 1 just into 2, continue slightly, then reverse across their shared edge.
-- [Nested root transfer](http://localhost:6006/iframe.html?id=react-sortable-collision-reproductions-nested--nested-lists-root-transfer&viewMode=story): drag A1.2 toward the initial root append band's horizontal center and 75% height, then jitter y by 1px. The test measures that point before the drag and keeps it fixed as the layout moves.
-- [Own descendants](http://localhost:6006/iframe.html?id=react-sortable-collision-reproductions-nested--own-descendant-exclusion&viewMode=story): drag A's handle over A1.2. The trace reports `invalid-own-descendant`.
-- [Puck nested grid](http://localhost:6006/iframe.html?id=react-sortable-collision-reproductions-nested--puck-nested-grid&viewMode=story): 3a onto the lower part of 2, then back into 3.
-- [Variable-size grid](http://localhost:6006/iframe.html?id=react-sortable-collision-reproductions-nested--variable-size-nested-grid&viewMode=story): tall item 2 into 3 and back out.
+```sh
+bunx playwright test --config tests/collision-reproductions.config.ts collision-reproductions.spec.ts --debug -g Puck
+```
 
-Use an iframe viewport of 1440×1100; the tall control uses 1440×1500 to stay away from auto-scroll activation. Reload the simple stories to reset; nested stories provide Reset layout. Live traces are available in `window.__collisionRepro.samples` and `window.__nestedCollisionTrace.events`. Test globals belong only to the stories, not the library API.
+The fixtures expose live traces in `window.__collisionRepro.samples` and `window.__nestedCollisionTrace.events`. Tests use a 1440×1100 viewport, increasing the height to 1500 for the resizing controls to avoid triggering auto-scroll.
 
 ## What the evidence changes about the diagnosis
 

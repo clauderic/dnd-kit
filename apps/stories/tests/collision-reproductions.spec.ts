@@ -1,9 +1,29 @@
 import {test, expect, type Page, type TestInfo} from '@playwright/test';
 import {mkdir, writeFile} from 'node:fs/promises';
-import type {} from '../stories/react/Sortable/CollisionReproductions/CollisionReproductions';
+import {fixtureBundle} from '../../stories-shared/tests/fixtureBundle.ts';
+import type {CollisionFixture} from './fixtures/collision-reproductions/index.tsx';
 
 test.use({viewport: {width: 1440, height: 1100}});
 test.setTimeout(30_000);
+
+let bundle: string;
+test.beforeAll(async () => {
+  bundle = await fixtureBundle(
+    new URL('./fixtures/collision-reproductions/index.tsx', import.meta.url)
+  );
+});
+
+async function mountFixture(page: Page, name: CollisionFixture) {
+  await page.setContent(`<!doctype html>
+    <style>
+      * { box-sizing: border-box }
+      body { margin: 0 }
+      #root > section { max-width: 700px; margin: 48px auto 0 }
+    </style>
+    <div id="root"></div>`);
+  await page.addScriptTag({content: bundle});
+  await page.evaluate((name) => window.mountCollisionFixture(name), name);
+}
 
 // Pacing for observation only: allow React, animation and position measurements
 // to settle after each real pointer event. This adds no collision policy. Tests
@@ -15,10 +35,8 @@ async function settle(page: Page, frames = 12) {
   }, frames);
 }
 
-async function startCard(page: Page, story: string, id: string) {
-  await page.goto(
-    `/iframe.html?id=react-sortable-collision-reproductions--${story}&viewMode=story`
-  );
+async function startCard(page: Page, fixture: CollisionFixture, id: string) {
+  await mountFixture(page, fixture);
   const card = page.locator(`[data-card="${id}"]`);
   await card.waitFor();
   const rect = (await card.boundingBox())!;
@@ -198,9 +216,7 @@ test('repeated 2px reversals need no intervening same-direction input', async ({
 test('keyboard commands accepted during rendering finish before an immediate drop', async ({
   page,
 }, info) => {
-  await page.goto(
-    '/iframe.html?id=react-sortable-collision-reproductions--vertical-reversal&viewMode=story'
-  );
+  await mountFixture(page, 'vertical-reversal');
   await page.locator('[data-card="1"]').focus();
   await page.keyboard.press('Space');
   await page.waitForFunction(
@@ -266,13 +282,11 @@ async function nestedTrace(page: Page): Promise<NestedEvent[]> {
 
 async function nestedReplay(
   page: Page,
-  story: string,
+  fixture: CollisionFixture,
   source: string,
   target: string
 ) {
-  await page.goto(
-    `/iframe.html?id=react-sortable-collision-reproductions-nested--${story}&viewMode=story`
-  );
+  await mountFixture(page, fixture);
   const handle = page.locator(`[data-nested-handle="${source}"]`).first();
   await handle.waitFor();
   const from = (await handle.boundingBox())!;
@@ -306,27 +320,72 @@ async function attachNested(info: TestInfo, result: unknown) {
   await saveEvidence(info, 'nested-collision-evidence.json', result);
 }
 
+async function startPuckDrag(page: Page) {
+  await mountFixture(page, 'puck-nested-grid');
+  const handle = page.locator('[data-nested-handle="item:1"]').first();
+  await handle.waitFor();
+  const source = (await page
+    .locator('[data-nested-node="item:1"]')
+    .first()
+    .boundingBox())!;
+  const from = (await handle.boundingBox())!;
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(from.x + from.width / 2 + 8, from.y + from.height / 2);
+  await settle(page, 2);
+  return source;
+}
+
+test('Puck root card stays in the grid gap until the pointer enters the nested group', async ({
+  page,
+}, info) => {
+  const source = await startPuckDrag(page);
+  const group = (await page
+    .locator('[data-nested-zone="children:container:3"]')
+    .boundingBox())!;
+
+  // Reorder over card 2, then follow the recorded path relative to card 1.
+  // The card overlaps 3a even though the pointer is outside its group.
+  for (const [x, y] of [
+    [350, 140],
+    [346.34, 204.45],
+    [343.57, 206.3],
+    [340, 208.05],
+    [337.05, 208.91],
+    [332.45, 212.48],
+    [327.71, 217.22],
+    [325.98, 219.02],
+    [325.69, 219.31],
+    [325.75, 219.29],
+    [325.87, 219.05],
+    [326.09, 218.72],
+  ]) {
+    await page.mouse.move(source.x + x, source.y + y);
+    await settle(page, 2);
+  }
+
+  // Cross the group boundary by half a pixel, still above the first child.
+  for (const dy of [-0.25, 0.25]) {
+    await page.mouse.move(group.x + group.width / 2, group.y + dy);
+    await settle(page, 2);
+  }
+  const events = await nestedTrace(page);
+  await attachNested(info, events);
+  const placements = events.filter(({reason}) => reason?.includes(' -> '));
+  expect(placements.map(({reason}) => reason)).toEqual([
+    'root:canvas[0] -> root:canvas[1]',
+    'root:canvas[1] -> children:container:3[0]',
+  ]);
+  expect(placements[1].target).toBe('item:3a');
+  expect(placements[1].coordinates.y).toBeCloseTo(group.y + 0.25);
+  await page.mouse.up();
+});
+
 for (const offset of [320, 338]) {
   test(`Puck root item stays placed at moving container edge ${offset}`, async ({
     page,
   }, info) => {
-    await page.goto(
-      '/iframe.html?id=react-sortable-collision-reproductions-nested--puck-nested-grid&viewMode=story'
-    );
-    const handle = page.locator('[data-nested-handle="item:1"]').first();
-    await handle.waitFor();
-    const source = (await page
-      .locator('[data-nested-node="item:1"]')
-      .first()
-      .boundingBox())!;
-    const from = (await handle.boundingBox())!;
-    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(
-      from.x + from.width / 2 + 8,
-      from.y + from.height / 2
-    );
-    await settle(page, 2);
+    const source = await startPuckDrag(page);
     const point = {x: source.x + offset, y: source.y + 211};
     await page.mouse.move(point.x, point.y, {steps: 12});
     await settle(page, 30);
@@ -387,26 +446,26 @@ test('dragging a container excludes its own descendants', async ({
 
 for (const scenario of [
   {
-    story: 'puck-nested-grid',
+    fixture: 'puck-nested-grid',
     source: 'item:3a',
     target: 'item:2',
     sizes: ['274x180', '320x180'],
   },
   {
-    story: 'variable-size-nested-grid',
+    fixture: 'variable-size-nested-grid',
     source: 'item:2',
     target: 'children:container:3',
     sizes: ['320x260', '274x156'],
   },
-]) {
-  test(`CONTROL: ${scenario.story} exercises a changing drag footprint`, async ({
+] as const) {
+  test(`CONTROL: ${scenario.fixture} exercises a changing drag footprint`, async ({
     page,
   }, info) => {
     // Keep the tall variant away from the viewport's auto-scroll activation edge.
     await page.setViewportSize({width: 1440, height: 1500});
     const result = await nestedReplay(
       page,
-      scenario.story,
+      scenario.fixture,
       scenario.source,
       scenario.target
     );
