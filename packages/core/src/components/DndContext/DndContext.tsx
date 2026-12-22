@@ -317,10 +317,22 @@ export const DndContext = memo(function DndContext({
     ? modifiedTranslate
     : add(modifiedTranslate, activeNodeScrollDelta);
 
-  const transform = adjustScale(
+  const nextTransform = adjustScale(
     appliedTranslate,
     over?.rect ?? null,
     activeNodeRect
+  );
+  // Reuse the previous transform object while its values are unchanged, so
+  // ActiveDraggableContext consumers are not notified on renders without drag movement.
+  const transform = useMemo(
+    () => nextTransform,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      nextTransform.x,
+      nextTransform.y,
+      nextTransform.scaleX,
+      nextTransform.scaleY,
+    ]
   );
 
   const activeSensorRef = useRef<SensorInstance | null>(null);
