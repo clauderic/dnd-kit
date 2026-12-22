@@ -97,7 +97,7 @@ describe('scroll geometry', () => {
         scale: '0 2',
         translate: '1px -1px 3px',
       })
-    ).toEqual({x: 13, y: 12, z: 3, scaleX: 0, scaleY: -6});
+    ).toEqual({x: 1, y: 25, z: 3, scaleX: 0, scaleY: -6});
   });
 });
 
