@@ -333,6 +333,167 @@ describe('scroll utilities', () => {
     });
   }
 
+  const verticalRanges: {
+    name: string;
+    styles: Partial<CSSStyleDeclaration>;
+    min: number;
+    max: number;
+  }[] = [
+    {name: 'blocks', styles: {}, min: 0, max: 400},
+    {name: 'RTL blocks', styles: {direction: 'rtl'}, min: 0, max: 400},
+    {
+      name: 'reversed flex columns',
+      styles: {display: 'flex', flexDirection: 'column-reverse'},
+      min: -400,
+      max: 0,
+    },
+    {
+      name: 'reversed inline-flex columns',
+      styles: {display: 'inline-flex', flexDirection: 'column-reverse'},
+      min: -400,
+      max: 0,
+    },
+    {
+      name: 'reversed flex rows',
+      styles: {display: 'flex', flexDirection: 'row-reverse'},
+      min: 0,
+      max: 400,
+    },
+    {
+      name: 'flex rows with reversed wrapping',
+      styles: {display: 'flex', flexDirection: 'row', flexWrap: 'wrap-reverse'},
+      min: -400,
+      max: 0,
+    },
+    {
+      name: 'flex columns with reversed wrapping',
+      styles: {
+        display: 'flex',
+        flexDirection: 'column',
+        flexWrap: 'wrap-reverse',
+      },
+      min: 0,
+      max: 400,
+    },
+    {
+      name: 'vertical-rl blocks',
+      styles: {writingMode: 'vertical-rl'},
+      min: 0,
+      max: 400,
+    },
+    {
+      name: 'RTL vertical-rl blocks',
+      styles: {direction: 'rtl', writingMode: 'vertical-rl'},
+      min: -400,
+      max: 0,
+    },
+    {
+      name: 'RTL vertical-lr blocks',
+      styles: {direction: 'rtl', writingMode: 'vertical-lr'},
+      min: -400,
+      max: 0,
+    },
+    {
+      name: 'sideways-lr blocks',
+      styles: {writingMode: 'sideways-lr'},
+      min: -400,
+      max: 0,
+    },
+    {
+      name: 'RTL sideways-lr blocks',
+      styles: {direction: 'rtl', writingMode: 'sideways-lr'},
+      min: 0,
+      max: 400,
+    },
+    {
+      name: 'vertical-lr reversed flex rows',
+      styles: {
+        writingMode: 'vertical-lr',
+        display: 'flex',
+        flexDirection: 'row-reverse',
+      },
+      min: -400,
+      max: 0,
+    },
+    {
+      name: 'RTL vertical-lr reversed flex rows',
+      styles: {
+        direction: 'rtl',
+        writingMode: 'vertical-lr',
+        display: 'flex',
+        flexDirection: 'row-reverse',
+      },
+      min: 0,
+      max: 400,
+    },
+    {
+      name: 'vertical-lr reversed flex columns',
+      styles: {
+        writingMode: 'vertical-lr',
+        display: 'flex',
+        flexDirection: 'column-reverse',
+      },
+      min: 0,
+      max: 400,
+    },
+    {
+      name: 'vertical-lr flex columns with reversed wrapping',
+      styles: {
+        writingMode: 'vertical-lr',
+        display: 'flex',
+        flexDirection: 'column',
+        flexWrap: 'wrap-reverse',
+      },
+      min: -400,
+      max: 0,
+    },
+    {
+      name: 'blocks with unused flex properties',
+      styles: {flexDirection: 'column-reverse', flexWrap: 'wrap-reverse'},
+      min: 0,
+      max: 400,
+    },
+  ];
+
+  for (const {name, styles, min, max} of verticalRanges) {
+    it(`uses the physical vertical scroll edges for ${name}`, () => {
+      mockComputedStyles(styles);
+      const {element} = createScrollableElement();
+
+      element.scrollTop = min;
+      expect(getScrollPosition(element)).toMatchObject({
+        position: {min: {y: min}, max: {y: max}},
+        isTop: true,
+        isBottom: false,
+      });
+      expect(canScroll(element)).toMatchObject({top: false, bottom: true});
+      expect(detectScrollIntent(element, {x: 50, y: 5}).direction.y).toBe(
+        ScrollDirection.Idle
+      );
+      expect(detectScrollIntent(element, {x: 50, y: 95}).direction.y).toBe(
+        ScrollDirection.Forward
+      );
+
+      element.scrollTop = (min + max) / 2;
+      expect(canScroll(element)).toMatchObject({top: true, bottom: true});
+      expect(canScroll(element, {x: 0, y: -201}).top).toBe(false);
+      expect(canScroll(element, {x: 0, y: 201}).bottom).toBe(false);
+
+      element.scrollTop = max;
+      expect(getScrollPosition(element)).toMatchObject({
+        isTop: false,
+        isBottom: true,
+      });
+      expect(canScroll(element)).toMatchObject({top: true, bottom: false});
+      expect(detectScrollIntent(element, {x: 50, y: 5}).direction.y).toBe(
+        ScrollDirection.Reverse
+      );
+      expect(detectScrollIntent(element, {x: 50, y: 95}).direction.y).toBe(
+        ScrollDirection.Idle
+      );
+    });
+  }
+
   it('reuses cached styles without probing the scroll offset', () => {
     const getComputedStyle = mockComputedStyles({
       direction: 'rtl',
