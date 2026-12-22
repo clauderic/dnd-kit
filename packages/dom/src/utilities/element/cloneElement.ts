@@ -1,8 +1,9 @@
+const selector = 'input, textarea, select, canvas, [contenteditable]';
+
 export function cloneElement(element: Element): Element {
-  const selector = 'input, textarea, select, canvas, [contenteditable]';
   const clonedElement = element.cloneNode(true) as HTMLElement;
-  const fields = Array.from(element.querySelectorAll(selector));
-  const clonedFields = Array.from(clonedElement.querySelectorAll(selector));
+  const fields = getFields(element);
+  const clonedFields = getFields(clonedElement);
 
   clonedFields.forEach((field, index) => {
     const originalField = fields[index];
@@ -31,6 +32,13 @@ export function cloneElement(element: Element): Element {
   });
 
   return clonedElement;
+}
+
+/** `querySelectorAll` only matches descendants, so include the root as well. */
+function getFields(root: Element): Element[] {
+  const descendants = Array.from(root.querySelectorAll(selector));
+
+  return root.matches(selector) ? [root, ...descendants] : descendants;
 }
 
 function isField(

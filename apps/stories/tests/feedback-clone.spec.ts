@@ -443,3 +443,37 @@ for (const change of [
     expect(result.laterOwnerRetained).toBe(true);
   });
 }
+
+test('clone feedback copies the bitmap of a canvas source', async ({page}) => {
+  await page.setContent(
+    '<!doctype html><canvas width="40" height="40"></canvas>'
+  );
+  await page.addScriptTag({content: fixture});
+  const pixel = await page.evaluate(async () => {
+    const {DragDropManager, Draggable, Feedback} = window.feedbackFixture;
+    const element = document.querySelector('canvas')!;
+    const context = element.getContext('2d')!;
+    context.fillStyle = 'rgb(255, 0, 0)';
+    context.fillRect(0, 0, 40, 40);
+    const manager = new DragDropManager({
+      plugins: [Feedback.configure({feedback: 'clone'})],
+      sensors: [],
+    });
+    const source = new Draggable({id: 'canvas', element}, manager);
+    source.register();
+    try {
+      manager.actions.start({source, coordinates: {x: 10, y: 10}});
+      await manager.renderer.rendering;
+      await new Promise(requestAnimationFrame);
+      const placeholder = document.querySelector<HTMLCanvasElement>(
+        'canvas[data-dnd-placeholder="clone"]'
+      );
+      const data = placeholder?.getContext('2d')?.getImageData(5, 5, 1, 1).data;
+      return data && Array.from(data);
+    } finally {
+      source.destroy();
+      manager.destroy();
+    }
+  });
+  expect(pixel).toEqual([255, 0, 0, 255]);
+});
