@@ -20,7 +20,7 @@ Built-in detectors are exported from the `@dnd-kit/collision` package. You don't
 
 ### `defaultCollisionDetection`
 
-The default. Runs `pointerIntersection` first, and falls back to `shapeIntersection` when the pointer isn't inside any droppable.
+The default. When the pointer is inside one or more droppables, it picks the **smallest** one containing the pointer, so a nested droppable wins over the container around it, even while either one resizes. When the pointer isn't inside any droppable, it falls back to `shapeIntersection`, using the dragged element's initial size moved to its current position. This means resizing the drag feedback to fit a destination doesn't change which other droppables it intersects.
 
 ### `pointerIntersection`
 
@@ -28,10 +28,10 @@ High precision — a collision is only detected when the pointer is **inside** t
 
 ### `shapeIntersection`
 
-Returns the droppable with the **greatest overlap area** with the dragged element's shape. Good for large containers where any visual overlap should count as a collision. Ties are broken by distance to the pointer.
+Detects a collision with every droppable that **overlaps** the dragged element's shape. Among them, it prefers the droppable **nearest the pointer**, measured to the droppable's closest edge (or to its center for non-rectangular shapes). A droppable that contains the pointer counts as distance zero. Good for large containers where any visual overlap should count as a collision.
 
 <Frame>
-  <img src="/images/droppable/shape-intersection.svg" alt="Shape intersection: the dragged element overlaps droppable rectangles and the one with the greatest overlap area is selected" />
+  <img src="/images/droppable/shape-intersection.svg" alt="Shape intersection: the dragged element overlaps a droppable rectangle, which counts as a collision" />
 </Frame>
 
 ### `closestCenter`
