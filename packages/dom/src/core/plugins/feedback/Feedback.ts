@@ -3,6 +3,7 @@ import {configurator, Plugin} from '@dnd-kit/abstract';
 import {
   DOMRectangle,
   getComputedStyles,
+  getDocument,
   getFixedPositionOffset,
   getFrameTransform,
   getRoot,
@@ -472,7 +473,16 @@ export class Feedback extends Plugin<DragDropManager, FeedbackOptions> {
       const draggable = manager.registry.draggables.get(id);
       const focusTarget = draggable?.handle ?? draggable?.element;
 
-      if (isHTMLElement(focusTarget)) {
+      if (!isHTMLElement(focusTarget)) return;
+
+      const {activeElement, body} = getDocument(focusTarget);
+      const focused = getRoot(focusTarget).activeElement ?? activeElement;
+      const focusMoved =
+        focused &&
+        focused !== body &&
+        !draggable?.element?.contains(focused);
+
+      if (!focusMoved) {
         focusTarget.focus();
       }
     };
