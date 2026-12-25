@@ -146,6 +146,7 @@ for (const scenario of [
 
 for (const next of [
   'none',
+  'focus moved',
   'initializing',
   'completed',
   'canceled',
@@ -187,8 +188,9 @@ for (const next of [
         await frame();
         if (!manager.dragOperation.status.idle)
           throw new Error('drop still active');
-        second.focus();
-        if (next === 'plugin removed') {
+        if (next === 'focus moved') {
+          second.focus();
+        } else if (next === 'plugin removed') {
           manager.registry.plugins.unregister(Feedback);
         } else if (next !== 'none') {
           if (next === 'initializing') {
@@ -215,7 +217,9 @@ for (const next of [
     expect(result.status).toBe(
       next === 'initializing' ? 'initializing' : 'idle'
     );
-    expect(result.focus).toBe(next === 'none' ? 'first' : 'second');
+    expect(result.focus).toBe(
+      next === 'none' ? 'first' : next === 'focus moved' ? 'second' : ''
+    );
   });
 }
 
