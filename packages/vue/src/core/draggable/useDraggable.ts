@@ -2,7 +2,11 @@ import type {Data} from '@dnd-kit/abstract';
 import type {DraggableInput} from '@dnd-kit/dom';
 import {Draggable} from '@dnd-kit/dom';
 import {useDeepSignal} from '../../composables/useDeepSignal.ts';
-import {toValueDeep, unrefElement} from '../../utilities/index.ts';
+import {
+  toOptionValue,
+  toValueDeep,
+  unrefElement,
+} from '../../utilities/index.ts';
 import type {MaybeRefOrGetter} from 'vue';
 import {computed, shallowReadonly, toValue, watchEffect} from 'vue';
 import type {MaybeElement, MaybeRefsOrGetters} from '../../types.ts';
@@ -38,9 +42,9 @@ export function useDraggable<T extends Data = Data>(
     draggable.value.id = toValue(input.id);
     draggable.value.disabled = toValue(input.disabled) ?? false;
     draggable.value.alignment = toValue(input.alignment);
-    draggable.value.plugins = toValue(input.plugins);
-    draggable.value.modifiers = toValue(input.modifiers);
-    draggable.value.sensors = toValue(input.sensors);
+    draggable.value.plugins = toOptionValue(input.plugins);
+    draggable.value.modifiers = toOptionValue(input.modifiers);
+    draggable.value.sensors = toOptionValue(input.sensors);
 
     if (toValue(input.data)) {
       draggable.value.data = toValue(input.data)!;

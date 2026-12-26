@@ -3,7 +3,11 @@ import type {SortableInput} from '@dnd-kit/dom/sortable';
 import {resolveSortableTransition, Sortable} from '@dnd-kit/dom/sortable';
 import {batch} from '@dnd-kit/state';
 import {useDeepSignal} from '@dnd-kit/vue/composables';
-import {toValueDeep, unrefElement} from '@dnd-kit/vue/utilities';
+import {
+  toOptionValue,
+  toValueDeep,
+  unrefElement,
+} from '@dnd-kit/vue/utilities';
 import {useInstance} from '@dnd-kit/vue';
 import type {MaybeRefOrGetter} from 'vue';
 import {
@@ -61,12 +65,13 @@ export function useSortable<T extends Data = Data>(input: UseSortableInput<T>) {
     sortable.value.id = toValue(input.id);
     sortable.value.disabled = toValue(input.disabled) ?? false;
     sortable.value.alignment = toValue(input.alignment);
-    sortable.value.plugins = toValue(input.plugins);
-    sortable.value.modifiers = toValue(input.modifiers);
-    sortable.value.sensors = toValue(input.sensors);
-    sortable.value.accept = toValue(input.accept);
+    sortable.value.plugins = toOptionValue(input.plugins);
+    sortable.value.modifiers = toOptionValue(input.modifiers);
+    sortable.value.sensors = toOptionValue(input.sensors);
+    sortable.value.accept = toOptionValue(input.accept);
     sortable.value.type = toValue(input.type);
     sortable.value.collisionPriority = toValue(input.collisionPriority);
+    sortable.value.collisionDetector = toOptionValue(input.collisionDetector);
     sortable.value.transition = transition.value;
 
     if (toValue(input.data)) {
