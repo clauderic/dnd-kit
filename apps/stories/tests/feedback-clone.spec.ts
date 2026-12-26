@@ -443,3 +443,39 @@ for (const change of [
     expect(result.laterOwnerRetained).toBe(true);
   });
 }
+
+test('text typed during the drop animation is kept', async ({page}) => {
+  await page.setContent(
+    '<!doctype html><button id="source">Source</button><input />'
+  );
+  await page.addScriptTag({content: fixture});
+  await page.evaluate(async () => {
+    const {DragDropManager, Draggable, Feedback, PreventSelection} =
+      window.feedbackFixture;
+    const manager = new DragDropManager({
+      plugins: [
+        Feedback.configure({dropAnimation: () => new Promise(() => {})}),
+        PreventSelection,
+      ],
+      sensors: [],
+    });
+    const element = document.getElementById('source')!;
+    const source = new Draggable({id: 'source', element}, manager);
+    source.register();
+    const frame = () => new Promise(requestAnimationFrame);
+    manager.actions.start({source, coordinates: {x: 10, y: 10}});
+    await frame();
+    manager.actions.move({by: {x: 20, y: 0}});
+    await frame();
+    manager.actions.stop();
+    await frame();
+    if (source.status !== 'dropping') throw new Error('drop is not animating');
+  });
+  const input = page.locator('input');
+  await input.focus();
+  await page.evaluate(
+    () => new Promise((resolve) => requestAnimationFrame(resolve))
+  );
+  await page.keyboard.type('typed');
+  await expect(input).toHaveValue('typed');
+});

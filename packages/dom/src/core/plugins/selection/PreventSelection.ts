@@ -18,9 +18,9 @@ export class PreventSelection extends Plugin<DragDropManager> {
     const unregisterStyles = styleInjector?.register(CSS_RULES);
 
     this.destroy = effect(() => {
-      const {dragOperation} = this.manager;
+      const {status} = this.manager.dragOperation;
 
-      if (dragOperation.status.initialized) {
+      if (status.initialized && !status.dropped) {
         removeSelection();
         document.addEventListener('selectionchange', removeSelection, {
           capture: true,
