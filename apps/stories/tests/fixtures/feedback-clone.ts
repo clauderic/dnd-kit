@@ -4,6 +4,7 @@ export {
   Draggable,
   Droppable,
   Feedback,
+  PreventSelection,
 } from '../../../../packages/dom/src/core/index.ts';
 export {ProxiedElements} from '@dnd-kit/dom/utilities';
 export {createPlaceholder} from '../../../../packages/dom/src/core/plugins/feedback/utilities.ts';
