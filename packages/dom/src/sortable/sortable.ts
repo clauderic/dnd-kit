@@ -9,12 +9,13 @@ import type {
   Type,
   UniqueIdentifier,
 } from '@dnd-kit/abstract';
-import {resolveCustomizable} from '@dnd-kit/abstract';
+import {resolveCustomizable, sortCollisions} from '@dnd-kit/abstract';
 import {
   defaultCollisionDetection,
   type CollisionDetector,
 } from '@dnd-kit/collision';
-import type {Alignment, BoundingRectangle} from '@dnd-kit/geometry';
+import {Rectangle} from '@dnd-kit/geometry';
+import type {Alignment, BoundingRectangle, Shape} from '@dnd-kit/geometry';
 import {Draggable, Droppable, Feedback} from '@dnd-kit/dom';
 import type {
   DraggableInput,
@@ -610,63 +611,106 @@ export class SortableDroppable<T extends Data> extends Droppable<T> {
 }
 
 const sortableCollisionDetection: CollisionDetector = (input) => {
+  const collision = defaultCollisionDetection(input);
   const {dragOperation, droppable} = input;
-  const {source, position} = dragOperation;
+  const {source} = dragOperation;
 
   if (
-    droppable instanceof SortableDroppable &&
-    source instanceof SortableDraggable &&
-    droppable.sortable !== source.sortable &&
-    droppable.group === source.group
+    !collision ||
+    !(droppable instanceof SortableDroppable) ||
+    !(source instanceof SortableDraggable) ||
+    droppable.sortable === source.sortable ||
+    droppable.group !== source.group
   ) {
-    const target = droppable.shape;
-    const current = source.sortable.droppable.shape;
-
-    if (
-      target &&
-      current &&
-      target.containsPoint(position.current) &&
-      !withinSwapArea(
-        position.current,
-        target.boundingRectangle,
-        current.boundingRectangle
-      )
-    ) {
-      return null;
-    }
+    return collision;
   }
 
-  return defaultCollisionDetection(input);
+  const neighbor = getNeighborTowards(source.sortable, droppable.sortable);
+  const projected =
+    neighbor &&
+    projectMovePastLarger(source.sortable, droppable.sortable, neighbor);
+
+  if (!projected) return collision;
+
+  const detect = (shape: Shape) =>
+    defaultCollisionDetection({
+      dragOperation,
+      droppable: {id: droppable.id, shape} as Droppable,
+    });
+  const moved = detect(projected.source);
+  const shifted = detect(projected.target);
+  const wouldMoveBack =
+    shifted && (!moved || sortCollisions(shifted, moved) < 0);
+
+  return wouldMoveBack ? {...collision, id: neighbor.id} : collision;
 };
 
-function withinSwapArea(
-  point: {x: number; y: number},
-  target: BoundingRectangle,
-  source: BoundingRectangle
-) {
-  return (
-    withinSwapSpan(point.x, target, source, 'left', 'width') &&
-    withinSwapSpan(point.y, target, source, 'top', 'height')
-  );
+function getNeighborTowards(source: Sortable, target: Sortable) {
+  const index = target.index + Math.sign(source.index - target.index);
+
+  if (index === source.index) return source;
+
+  for (const droppable of target.manager?.registry.droppables ?? []) {
+    if (
+      droppable instanceof SortableDroppable &&
+      droppable.group === target.group &&
+      droppable.index === index
+    ) {
+      return droppable.sortable as Sortable;
+    }
+  }
 }
 
-function withinSwapSpan(
-  value: number,
-  target: BoundingRectangle,
-  source: BoundingRectangle,
-  start: 'left' | 'top',
-  size: 'width' | 'height'
+function projectMovePastLarger(
+  source: Sortable,
+  target: Sortable,
+  neighbor: Sortable
 ) {
-  const targetCenter = target[start] + target[size] / 2;
-  const sourceCenter = source[start] + source[size] / 2;
+  const from = source.droppable.shape?.boundingRectangle;
+  const to = target.droppable.shape?.boundingRectangle;
+  const near = neighbor.droppable.shape?.boundingRectangle;
 
-  if (targetCenter < sourceCenter) {
-    return value <= target[start] + source[size];
-  }
+  if (!from || !to || !near) return;
 
-  if (targetCenter > sourceCenter) {
-    return value >= target[start] + target[size] - source[size];
-  }
+  const axis = getSeparatingAxis(from, to);
 
-  return true;
+  if (!axis || axis !== getSeparatingAxis(near, to)) return;
+
+  const [start, size] =
+    axis === 'x' ? (['left', 'width'] as const) : (['top', 'height'] as const);
+
+  if (to[size] <= from[size]) return;
+
+  const forward = to[start] > from[start];
+  const gap = forward
+    ? to[start] - near[start] - near[size]
+    : near[start] - to[start] - to[size];
+  const place = forward ? to[start] + to[size] - from[size] : to[start];
+  const shift = (from[size] + gap) * (forward ? -1 : 1);
+
+  return {
+    source: translate(from, axis, place - from[start]),
+    target: translate(to, axis, shift),
+  };
+}
+
+function getSeparatingAxis(a: BoundingRectangle, b: BoundingRectangle) {
+  const x = isApart(a.left, a.width, b.left, b.width);
+  const y = isApart(a.top, a.height, b.top, b.height);
+
+  return x === y ? null : x ? 'x' : 'y';
+}
+
+function isApart(a: number, aSize: number, b: number, bSize: number) {
+  return Math.min(a + aSize, b + bSize) - Math.max(a, b) < 1;
+}
+
+function translate(
+  {left, top, width, height}: BoundingRectangle,
+  axis: 'x' | 'y',
+  delta: number
+) {
+  return axis === 'x'
+    ? new Rectangle(left + delta, top, width, height)
+    : new Rectangle(left, top + delta, width, height);
 }

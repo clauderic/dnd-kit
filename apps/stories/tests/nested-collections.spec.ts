@@ -733,7 +733,6 @@ for (const {name, path, source, placements, finalParent} of [
       ['website', 2],
       ['ideas', 1],
       ['progress', 2],
-      ['progress', 1],
     ],
   },
   {
@@ -742,7 +741,6 @@ for (const {name, path, source, placements, finalParent} of [
     source: 'components',
     finalParent: 'ideas',
     placements: [
-      ['system', 0],
       ['progress', 1],
       ['ideas', 1],
       ['website', 1],
