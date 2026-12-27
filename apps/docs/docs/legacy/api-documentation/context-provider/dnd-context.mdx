@@ -58,14 +58,16 @@ If multiple `DndContext` providers are listening for the same event, events will
 
 ```typescript
 interface Props {
-  announcements?: Announcements;
+  accessibility?: {
+    announcements?: Announcements;
+    screenReaderInstructions?: ScreenReaderInstructions;
+  };
   autoScroll?: boolean;
   cancelDrop?: CancelDrop;
   children?: React.ReactNode;
   collisionDetection?: CollisionDetection;
-  layoutMeasuring?: Partial<LayoutMeasuring>;
+  measuring?: MeasuringConfiguration;
   modifiers?: Modifiers;
-  screenReaderInstructions?: ScreenReaderInstructions;
   sensors?: SensorDescriptor<any>[];
   onDragStart?(event: DragStartEvent): void;
   onDragMove?(event: DragMoveEvent): void;
@@ -123,7 +125,7 @@ For more details and best practices around accessibility of draggable and droppa
 
 #### Announcements
 
-Use the `announcements` prop to customize the screen reader announcements that are announced in the live region when draggable items are picked up, moved over droppable regions, and dropped.
+Use the `accessibility.announcements` option to customize the screen reader announcements that are announced in the live region when draggable items are picked up, moved over droppable regions, and dropped.
 
 The default announcements are:
 
@@ -156,7 +158,7 @@ While these default announcements are sensible defaults that should cover most s
 
 #### Screen reader instructions
 
-Use the `screenReaderInstructions` prop to customize the instructions that are read to screen readers when the focus is moved
+Use the `accessibility.screenReaderInstructions` option to customize the instructions that are read to screen readers when the focus is moved
 
 ### Autoscroll
 
@@ -213,22 +215,22 @@ To learn more about how to use Modifiers, read the Modifiers guide:
 
 ### Layout measuring
 
-You can configure when and how often `DndContext` should measure its droppable elements by using the `layoutMeasuring` prop.
+You can configure when and how often `DndContext` should measure its droppable elements by using the `measuring` prop.
 
-The `frequency` argument controls how frequently layouts should be measured. By default, layout measuring is set to `optimized`, which only measures layouts based on the `strategy`.
+The `measuring.droppable.frequency` option controls how frequently layouts should be measured. By default, layout measuring is set to `optimized`, which only measures layouts based on the `strategy`.
 
 Specify one of the following strategies:
 
-- `LayoutMeasuringStrategy.WhileDragging`: Default behavior, only measure droppable elements right after dragging has begun.
+- `MeasuringStrategy.WhileDragging`: Default behavior, only measure droppable elements right after dragging has begun.
 
-  `LayoutMeasuringStrategy.BeforeDragging`: Measure droppable elements before dragging begins and right after it ends.
+  `MeasuringStrategy.BeforeDragging`: Measure droppable elements before dragging begins and right after it ends.
 
-- `LayoutMeasuringStrategy.Always`: Measure droppable elements before dragging begins, right after dragging has begun, and after it ends.
+- `MeasuringStrategy.Always`: Measure droppable elements before dragging begins, right after dragging has begun, and after it ends.
 
 Example usage:
 
 ```jsx
-import {DndContext, LayoutMeasuringStrategy} from '@dnd-kit/core';
+import {DndContext, MeasuringStrategy} from '@dnd-kit/core';
 
-<DndContext layoutMeasuring={{strategy: LayoutMeasuringStrategy.Always}} />;
+<DndContext measuring={{droppable: {strategy: MeasuringStrategy.Always}}} />;
 ```
