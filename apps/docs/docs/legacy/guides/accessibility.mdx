@@ -127,7 +127,7 @@ The default instructions are:
 > While dragging, use the arrow keys to move the item in any given direction.\
 > Press space or enter again to drop the item in its new position, or press escape to cancel.
 
-We recommend you customize and localize these instructions to your application and use-case using the `screenReaderInstructions` prop of [`<DndContext>`](/legacy/api-documentation/context-provider/dnd-context).
+We recommend you customize and localize these instructions to your application and use-case using the `accessibility.screenReaderInstructions` option of [`<DndContext>`](/legacy/api-documentation/context-provider/dnd-context).
 
 For example, if you were building a sortable grocery shopping list, you may want to tailor the instructions like so:
 
@@ -145,7 +145,7 @@ When building accessible drag and drop interfaces, live regions should be used t
 
 By default, each [`<DndContext>`](/legacy/api-documentation/context-provider/dnd-context) component renders a unique HTML element that is rendered off-screen to be used for live screen-reader announcements of events like when a drag operation has started, when a draggable item has been dragged over a droppable container, when a drag operation has ended, and when a drag operation has been cancelled.
 
-These instructions can be customized using the `announcements` prop of `DndContext`.
+These instructions can be customized using the `accessibility.announcements` option of `DndContext`.
 
 The default announcements are:
 
@@ -218,9 +218,9 @@ function App() {
 
   return (
     <DndContext
-      accessibility={
+      accessibility={{
         announcements,
-      }
+      }}
     >
 ```
 
