@@ -627,8 +627,7 @@ const sortableCollisionDetection: CollisionDetector = (input) => {
 
   const neighbor = getNeighborTowards(source.sortable, droppable.sortable);
   const projected =
-    neighbor &&
-    projectMovePastLarger(source.sortable, droppable.sortable, neighbor);
+    neighbor && projectMove(source.sortable, droppable.sortable, neighbor);
 
   if (!projected) return collision;
 
@@ -661,11 +660,7 @@ function getNeighborTowards(source: Sortable, target: Sortable) {
   }
 }
 
-function projectMovePastLarger(
-  source: Sortable,
-  target: Sortable,
-  neighbor: Sortable
-) {
+function projectMove(source: Sortable, target: Sortable, neighbor: Sortable) {
   const from = source.droppable.shape?.boundingRectangle;
   const to = target.droppable.shape?.boundingRectangle;
   const near = neighbor.droppable.shape?.boundingRectangle;
@@ -678,8 +673,6 @@ function projectMovePastLarger(
 
   const [start, size] =
     axis === 'x' ? (['left', 'width'] as const) : (['top', 'height'] as const);
-
-  if (to[size] <= from[size]) return;
 
   const forward = to[start] > from[start];
   const gap = forward

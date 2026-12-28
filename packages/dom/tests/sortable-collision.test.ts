@@ -86,6 +86,16 @@ describe('sortable collision detection', () => {
     expect(targetOf(source, wider, 50, 70)).toBe('wider');
   });
 
+  it('stays in place beside its next position until the sibling no longer collides', () => {
+    const [source, wider] = createSortables({
+      source: [0, 0, 100, 60],
+      wider: [0, 60, 300, 60],
+    });
+
+    expect(targetOf(source, wider, 250, 70)).toBe('source');
+    expect(targetOf(source, wider, 250, 100)).toBe('wider');
+  });
+
   it('moves next to a distant taller sibling', () => {
     const [source, , taller] = createSortables({
       source: [0, 0, 100, 60],
