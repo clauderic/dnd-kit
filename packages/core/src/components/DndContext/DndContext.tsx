@@ -60,6 +60,7 @@ import {
   getAdjustedRect,
   getFirstCollision,
   rectIntersection,
+  withCachedScrollOffsets,
 } from '../../utilities';
 import {applyModifiers, Modifiers} from '../../modifiers';
 import type {Active, Over} from '../../store/types';
@@ -298,15 +299,20 @@ export const DndContext = memo(function DndContext({
     ? getAdjustedRect(draggingNodeRect, modifiedTranslate)
     : null;
 
+  // Droppable rects account for scroll offsets each time their properties are
+  // read. Cache those reads for the duration of collision detection, since
+  // collision detection algorithms read the properties of every rect.
   const collisions =
     active && collisionRect
-      ? collisionDetection({
-          active,
-          collisionRect,
-          droppableRects,
-          droppableContainers: enabledDroppableContainers,
-          pointerCoordinates,
-        })
+      ? withCachedScrollOffsets(() =>
+          collisionDetection({
+            active,
+            collisionRect,
+            droppableRects,
+            droppableContainers: enabledDroppableContainers,
+            pointerCoordinates,
+          })
+        )
       : null;
   const overId = getFirstCollision(collisions, 'id');
   const [over, setOver] = useState<Over | null>(null);
