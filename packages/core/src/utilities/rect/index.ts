@@ -8,4 +8,4 @@ export {getClientRect, getTransformAgnosticClientRect} from './getRect';
 
 export {getWindowClientRect} from './getWindowClientRect';
 
-export {Rect} from './Rect';
+export {Rect, withCachedScrollOffsets} from './Rect';

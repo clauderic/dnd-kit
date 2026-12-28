@@ -25,6 +25,7 @@ export {
   getTransformAgnosticClientRect,
   getWindowClientRect,
   getRectDelta,
+  withCachedScrollOffsets,
 } from './rect';
 
 export {noop} from './other';
