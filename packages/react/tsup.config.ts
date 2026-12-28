@@ -1,6 +1,6 @@
 import {defineConfig} from 'tsup';
 
-export default defineConfig((options) => ({
+export default defineConfig({
   dts: true,
   outDir: './',
   external: [
@@ -11,5 +11,6 @@ export default defineConfig((options) => ({
   ],
   format: ['esm', 'cjs'],
   sourcemap: true,
-  treeshake: !options.watch,
-}));
+  // The extra Rollup pass strips the "use client" directives from the entry points.
+  treeshake: false,
+});
