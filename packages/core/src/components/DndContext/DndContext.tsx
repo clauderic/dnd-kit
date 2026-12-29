@@ -317,10 +317,20 @@ export const DndContext = memo(function DndContext({
     ? modifiedTranslate
     : add(modifiedTranslate, activeNodeScrollDelta);
 
-  const transform = adjustScale(
-    appliedTranslate,
-    over?.rect ?? null,
-    activeNodeRect
+  const overRect = over?.rect ?? null;
+  // Memoized so that the ActiveDraggableContext value keeps its identity
+  // across re-renders where the transform hasn't changed (e.g. when idle)
+  const transform = useMemo(
+    () => adjustScale(appliedTranslate, overRect, activeNodeRect),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      appliedTranslate.x,
+      appliedTranslate.y,
+      appliedTranslate.scaleX,
+      appliedTranslate.scaleY,
+      overRect,
+      activeNodeRect,
+    ]
   );
 
   const activeSensorRef = useRef<SensorInstance | null>(null);
