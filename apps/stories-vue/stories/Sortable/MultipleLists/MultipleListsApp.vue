@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {ref, toRaw} from 'vue';
+import {shallowRef} from 'vue';
 import {DragDropProvider, PointerSensor, KeyboardSensor} from '@dnd-kit/vue';
 import {defaultPreset} from '@dnd-kit/dom';
 import {move} from '@dnd-kit/helpers';
@@ -28,7 +28,7 @@ const sensors = [
   KeyboardSensor,
 ];
 
-const items = ref<Record<string, string[]>>({
+const items = shallowRef<Record<string, string[]>>({
   A: createRange(ITEM_COUNT).map((id) => `A${id}`),
   B: createRange(ITEM_COUNT).map((id) => `B${id}`),
   C: createRange(ITEM_COUNT).map((id) => `C${id}`),
@@ -36,10 +36,10 @@ const items = ref<Record<string, string[]>>({
 });
 
 const columns = Object.keys(items.value);
-let snapshot = structuredClone(toRaw(items.value));
+let snapshot = structuredClone(items.value);
 
 function onDragStart() {
-  snapshot = structuredClone(toRaw(items.value));
+  snapshot = structuredClone(items.value);
 }
 
 function onDragOver(event: any) {
