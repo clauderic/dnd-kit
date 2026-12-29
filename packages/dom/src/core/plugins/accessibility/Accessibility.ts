@@ -73,12 +73,21 @@ export class Accessibility extends Plugin<DragDropManager> {
     let liveRegionElement: HTMLElement | undefined;
     let liveRegionTextNode: Node | undefined;
     let latestAnnouncement: string | undefined;
+    let pendingAnnouncement: string | undefined;
 
-    const updateAnnouncement = (value = latestAnnouncement) => {
-      if (!liveRegionTextNode || !value) return;
-      if (liveRegionTextNode?.nodeValue !== value) {
-        liveRegionTextNode.nodeValue = value;
+    const updateAnnouncement = () => {
+      if (!liveRegionTextNode || !pendingAnnouncement) return;
+
+      // Screen readers only announce changes, so clear the live region for a
+      // frame before repeating the same announcement.
+      if (liveRegionTextNode.nodeValue === pendingAnnouncement) {
+        liveRegionTextNode.nodeValue = '';
+        scheduleUpdateAnnouncement();
+        return;
       }
+
+      liveRegionTextNode.nodeValue = latestAnnouncement = pendingAnnouncement;
+      pendingAnnouncement = undefined;
     };
     const scheduleUpdateAnnouncement = () =>
       scheduler.schedule(updateAnnouncement);
@@ -92,13 +101,20 @@ export class Accessibility extends Plugin<DragDropManager> {
         return this.manager.monitor.addEventListener(
           eventName as keyof Announcements,
           (event: any, manager: DragDropManager) => {
-            const element = liveRegionTextNode;
-            if (!element) return;
+            if (!liveRegionTextNode) return;
 
             const announcement = getAnnouncement?.(event, manager);
+            // Skip repeated text for `dragmove`, which fires on every movement,
+            // and when a sortable item becomes its own target after sorting.
+            const canSkip =
+              eventName === 'dragmove' ||
+              event.operation?.source?.id === event.operation?.target?.id;
 
-            if (announcement && element.nodeValue !== announcement) {
-              latestAnnouncement = announcement;
+            if (
+              announcement &&
+              !(canSkip && announcement === latestAnnouncement)
+            ) {
+              pendingAnnouncement = announcement;
 
               if (debouncedEvents.includes(eventName)) {
                 debouncedUpdateAnnouncement();
