@@ -137,11 +137,17 @@ export class KeyboardSensor extends Sensor<
       return;
     }
 
-    if (!this.manager.dragOperation.status.idle) {
+    if (preventActivation?.(event, source)) return;
+
+    // A held key keeps firing keydown events. Only a new press starts a drag.
+    if (event.repeat) {
+      event.preventDefault();
       return;
     }
 
-    if (preventActivation?.(event, source)) return;
+    if (!this.manager.dragOperation.status.idle) {
+      return;
+    }
 
     this.handleStart(event, source, options);
   };
@@ -203,6 +209,9 @@ export class KeyboardSensor extends Sensor<
     if (isKeyboardKey(event, [...keyboardCodes.end, ...keyboardCodes.cancel])) {
       event.preventDefault();
       const canceled = isKeyboardKey(event, keyboardCodes.cancel);
+
+      // The key that started the drag can still be held down.
+      if (event.repeat && !canceled) return;
 
       this.handleEnd(event, canceled);
       return;
