@@ -340,6 +340,131 @@ for (const phase of ['beforedragstart', 'dragstart', 'pending'] as const) {
   });
 }
 
+for (const key of ['Space', 'Enter']) {
+  test(`holding ${key} picks up or drops once per key press`, async ({
+    page,
+  }) => {
+    await page.evaluate(() => {
+      const {
+        sensorManager: manager,
+        sensorFixture: {Draggable, Feedback},
+      } = window;
+      manager.registry.register(Feedback, {
+        dropAnimation: null,
+        keyboardTransition: null,
+      });
+      const element = document.createElement('button');
+      element.textContent = 'Drag';
+      document.body.append(element);
+      new Draggable({id: 'button', element}, manager).register();
+      const events: string[] = [];
+      for (const name of ['dragstart', 'dragmove', 'dragend'] as const) {
+        manager.monitor.addEventListener(name, () => {
+          events.push(name);
+        });
+      }
+      element.addEventListener('click', () => events.push('click'));
+      Object.assign(window, {events});
+    });
+    const state = () =>
+      page.evaluate(async () => {
+        await new Promise(requestAnimationFrame);
+        return {
+          events: (window as unknown as {events: string[]}).events,
+          status: window.sensorManager.dragOperation.status.current,
+        };
+      });
+    // Playwright sends repeated keydown events until the key is released.
+    const hold = async (key: string, count: number) => {
+      for (let i = 0; i < count; i++) {
+        await page.keyboard.down(key);
+        await page.evaluate(() => new Promise(requestAnimationFrame));
+      }
+    };
+
+    await page.locator('button').focus();
+    await hold(key, 4);
+    expect(await state()).toEqual({events: ['dragstart'], status: 'dragging'});
+    await page.keyboard.up(key);
+
+    // Arrow keys still repeat.
+    await hold('ArrowDown', 3);
+    await page.keyboard.up('ArrowDown');
+
+    await hold(key, 4);
+    await page.keyboard.up(key);
+    expect(await state()).toEqual({
+      events: ['dragstart', 'dragmove', 'dragmove', 'dragmove', 'dragend'],
+      status: 'idle',
+    });
+  });
+}
+
+test('holding Enter to drop does not click during the drop animation', async ({
+  page,
+}) => {
+  await page.evaluate(() => {
+    const {
+      sensorManager: manager,
+      sensorFixture: {Draggable, Feedback},
+    } = window;
+    manager.registry.register(Feedback, {
+      dropAnimation: {duration: 1000, easing: 'linear'},
+      keyboardTransition: null,
+    });
+    const element = document.createElement('button');
+    element.textContent = 'Drag';
+    document.body.append(element);
+    new Draggable({id: 'button', element}, manager).register();
+    const clicks: Event[] = [];
+    element.addEventListener('click', (event) => clicks.push(event));
+    Object.assign(window, {clicks});
+  });
+  await page.locator('button').focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.down('Enter');
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.sensorManager.dragOperation.status.current)
+    )
+    .toBe('dropped');
+  for (let i = 0; i < 3; i++) await page.keyboard.down('Enter');
+  expect(
+    await page.evaluate(() => ({
+      clicks: (window as unknown as {clicks: Event[]}).clicks.length,
+      status: window.sensorManager.dragOperation.status.current,
+    }))
+  ).toEqual({clicks: 0, status: 'dropped'});
+  await page.keyboard.up('Enter');
+});
+
+test('Escape cancels while the key that started the drag is held', async ({
+  page,
+}) => {
+  await page.locator('div').focus();
+  await page.keyboard.down('Space');
+  await page.keyboard.down('Space');
+  const status = await page.evaluate(() => {
+    const {monitor, dragOperation} = window.sensorManager;
+    const results: boolean[] = [];
+    monitor.addEventListener('dragend', ({canceled}) => {
+      results.push(canceled);
+    });
+    Object.assign(window, {results});
+    return dragOperation.status.current;
+  });
+  expect(status).toBe('dragging');
+  await page.keyboard.press('Escape');
+  await page.keyboard.up('Space');
+  expect(
+    await page.evaluate(
+      () => (window as unknown as {results: boolean[]}).results
+    )
+  ).toEqual([true]);
+});
+
 test('aborted keyboard startup leaves a replacement keyboard drag in control', async ({
   page,
 }) => {
