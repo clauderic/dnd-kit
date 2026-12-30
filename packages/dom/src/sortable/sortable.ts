@@ -37,7 +37,7 @@ import {OptimisticSortingPlugin} from './plugins/OptimisticSortingPlugin.ts';
 export interface SortableTransition {
   /**
    * The duration of the transition in milliseconds.
-   * @default 300
+   * @default 250
    */
   duration?: number;
   /**
