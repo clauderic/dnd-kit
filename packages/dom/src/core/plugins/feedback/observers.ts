@@ -87,6 +87,8 @@ export function createDocumentMutationObserver(
   placeholder: Element | null,
   feedbackElement: Element
 ): MutationObserver {
+  const root = element.getRootNode();
+  const isDocumentRoot = root === element.ownerDocument;
   const observer = new MutationObserver((entries) => {
     for (const entry of entries) {
       if (entry.addedNodes.length === 0) continue;
@@ -108,7 +110,10 @@ export function createDocumentMutationObserver(
           node.contains(placeholder) &&
           placeholder.previousElementSibling !== element
         ) {
-          moveElement(element, 'before', placeholder);
+          // In a shadow tree, leave moves between renderer-owned containers to the renderer.
+          if (isDocumentRoot || element.parentNode === placeholder.parentNode) {
+            moveElement(element, 'before', placeholder);
+          }
           showPopover(feedbackElement);
           return;
         }
@@ -130,7 +135,7 @@ export function createDocumentMutationObserver(
     }
   });
 
-  observer.observe(element.ownerDocument.body, {
+  observer.observe(isDocumentRoot ? element.ownerDocument.body : root, {
     childList: true,
     subtree: true,
   });
