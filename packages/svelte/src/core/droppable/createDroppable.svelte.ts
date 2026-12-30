@@ -31,6 +31,7 @@ export function createDroppable<T extends Data = Data>(
     droppable.id = input.id;
     droppable.accept = input.accept;
     droppable.type = input.type;
+    droppable.collisionPriority = input.collisionPriority;
     droppable.disabled = input.disabled ?? false;
 
     if (input.collisionDetector) {

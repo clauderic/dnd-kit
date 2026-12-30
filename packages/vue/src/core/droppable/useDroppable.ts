@@ -35,6 +35,7 @@ export function useDroppable<T extends Data = Data>(
     droppable.value.id = toValue(input.id);
     droppable.value.accept = toValue(input.accept);
     droppable.value.type = toValue(input.type);
+    droppable.value.collisionPriority = toValue(input.collisionPriority);
     droppable.value.disabled = toValue(input.disabled) ?? false;
 
     if (toValue(input.collisionDetector)) {
