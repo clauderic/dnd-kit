@@ -22,7 +22,16 @@ export interface UseDroppableInput<T extends Data = Data>
 export function useDroppable<T extends Data = Data>(
   input: UseDroppableInput<T>
 ) {
-  const {collisionDetector, data, disabled, element, id, accept, type} = input;
+  const {
+    collisionDetector,
+    collisionPriority,
+    data,
+    disabled,
+    element,
+    id,
+    accept,
+    type,
+  } = input;
   const droppable = useInstance(
     (manager) =>
       new Droppable(
@@ -49,6 +58,10 @@ export function useDroppable<T extends Data = Data>(
     () =>
       (droppable.collisionDetector =
         collisionDetector ?? defaultCollisionDetection)
+  );
+  useOnValueChange(
+    collisionPriority,
+    () => (droppable.collisionPriority = collisionPriority)
   );
   useOnValueChange(data, () => data && (droppable.data = data));
   useOnValueChange(disabled, () => (droppable.disabled = disabled === true));
