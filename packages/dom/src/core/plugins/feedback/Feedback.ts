@@ -617,7 +617,11 @@ export class Feedback extends Plugin<DragDropManager, FeedbackOptions> {
             translate = {x: 0, y: 0};
           }
 
-          if (!translate || dropAnimationConfig === null) {
+          if (
+            !translate ||
+            dropAnimationConfig === null ||
+            dragOperation.dropAnimationSkipped
+          ) {
             cleanup();
             return;
           }

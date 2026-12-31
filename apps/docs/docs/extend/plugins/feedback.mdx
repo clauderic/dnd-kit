@@ -147,6 +147,34 @@ const draggable = new Draggable({
   Customize or disable the drop animation for this entity. Overrides the global `dropAnimation` option.
 </ParamField>
 
+## Skipping the drop animation for one drop
+
+Call `event.skipDropAnimation()` in `onDragEnd` to skip the Feedback animation for that drop only. If you suspend the drop, call it before resuming. The configured `dropAnimation` still applies to other drops.
+
+```tsx React
+import {DragDropProvider} from '@dnd-kit/react';
+
+function App() {
+  return (
+    <DragDropProvider
+      onDragEnd={(event) => {
+        if (event.operation.target?.id === 'archive') {
+          event.skipDropAnimation();
+        }
+      }}
+    />
+  );
+}
+```
+
+```ts TypeScript
+manager.monitor.addEventListener('dragend', (event) => {
+  if (event.operation.target?.id === 'archive') {
+    event.skipDropAnimation();
+  }
+});
+```
+
 ## Global options
 
 <ParamField path="dropAnimation" type="DropAnimation | null">

@@ -443,6 +443,97 @@ describe('Drag lifecycle', () => {
     controller.onEvent(new Event('pointermove'));
     expect(controller.activated).toBe(false);
   });
+
+  it('skips the drop animation for one drop and resets for the next drag', async () => {
+    const {actions, monitor, operation, start} = setup();
+    const skippedOnDrop: boolean[] = [];
+    const dispose = effect(() => {
+      if (operation.status.dropped) {
+        skippedOnDrop.push(operation.dropAnimationSkipped);
+      }
+    });
+    let shouldSkip = true;
+    monitor.addEventListener('dragend', (event) => {
+      if (shouldSkip) event.skipDropAnimation();
+    });
+    try {
+      start();
+      await flush();
+      actions.stop();
+      await flush();
+      expect(operation.dropAnimationSkipped).toBe(false);
+
+      shouldSkip = false;
+      start('B');
+      await flush();
+      actions.stop();
+      await flush();
+      expect(skippedOnDrop).toEqual([true, false]);
+      expect(operation.dropAnimationSkipped).toBe(false);
+    } finally {
+      dispose();
+    }
+  });
+
+  it('allows calling skipDropAnimation while a drop is suspended', async () => {
+    const {actions, monitor, operation, start} = setup();
+    const skippedOnDrop: boolean[] = [];
+    const dispose = effect(() => {
+      if (operation.status.dropped) {
+        skippedOnDrop.push(operation.dropAnimationSkipped);
+      }
+    });
+    let hold!: ReturnType<DragEndEvent['suspend']>;
+    let dragEndEvent!: DragEndEvent;
+    monitor.addEventListener('dragend', (event) => {
+      dragEndEvent = event;
+      hold = event.suspend();
+    });
+    try {
+      start();
+      await flush();
+      actions.stop();
+      await flush();
+      expect(skippedOnDrop).toEqual([]);
+
+      dragEndEvent.skipDropAnimation();
+      hold.resume();
+      await flush();
+      expect(skippedOnDrop).toEqual([true]);
+      expect(operation.dropAnimationSkipped).toBe(false);
+    } finally {
+      dispose();
+    }
+  });
+
+  it('ignores stale skipDropAnimation calls from a previous drag', async () => {
+    const {actions, monitor, operation, start} = setup();
+    const skippedOnDrop: boolean[] = [];
+    const dispose = effect(() => {
+      if (operation.status.dropped) {
+        skippedOnDrop.push(operation.dropAnimationSkipped);
+      }
+    });
+    let firstEvent!: DragEndEvent;
+    monitor.addEventListener('dragend', (event) => {
+      if (!firstEvent) firstEvent = event;
+    });
+    try {
+      start();
+      await flush();
+      actions.stop();
+      await flush();
+
+      start('B');
+      await flush();
+      firstEvent.skipDropAnimation();
+      actions.stop();
+      await flush();
+      expect(skippedOnDrop).toEqual([false, false]);
+    } finally {
+      dispose();
+    }
+  });
 });
 
 // Mirror Movement.tla with real monitor dispatch and microtasks. Two relative
