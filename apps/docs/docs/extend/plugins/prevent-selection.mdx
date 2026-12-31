@@ -1,0 +1,35 @@
+---
+title: 'PreventSelection'
+metaTitle: 'Prevent Selection Plugin - dnd kit'
+description: 'Prevents text selection during drag operations.'
+icon: 'text-slash'
+---
+
+## Overview
+
+`PreventSelection` disables text selection during a drag. It is included by default when creating a new `DragDropManager`.
+
+## Configuration
+
+To limit the CSS rules for selection and the [cursor](/extend/plugins/cursor) to a board and its descendants, configure both plugins when creating the manager:
+
+```ts TypeScript
+import {Cursor, DragDropManager, PreventSelection} from '@dnd-kit/dom';
+
+const selector = '.board, .board *';
+const manager = new DragDropManager({
+  plugins: (defaults) => [
+    ...defaults,
+    Cursor.configure({selector}),
+    PreventSelection.configure({selector}),
+  ],
+});
+```
+
+## Options
+
+<ParamField path="selector" type="string" default="*">
+  CSS selector for the elements that receive the `user-select` rule. Use a trusted selector from your application. The plugin reads this option when the manager creates it.
+</ParamField>
+
+The plugin still clears the document's selection when a drag starts and whenever the selection changes during the drag.

@@ -39,9 +39,11 @@ export {
   StyleInjector,
 } from './plugins/index.ts';
 export type {
+  CursorPluginOptions,
   FeedbackType,
   FeedbackInput,
   FeedbackOptions,
+  PreventSelectionOptions,
   Transition,
   DropAnimation,
   DropAnimationOptions,
