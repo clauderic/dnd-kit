@@ -1,6 +1,7 @@
 import {Plugin} from '@dnd-kit/abstract';
 import {isSafari, generateUniqueId, scheduler} from '@dnd-kit/dom/utilities';
 
+import {hasNestedInteractiveElement} from '../../../utilities/element/isInteractiveElement.ts';
 import type {DragDropManager} from '../../manager/index.ts';
 import {
   defaultAnnouncements,
@@ -162,10 +163,11 @@ export class Accessibility extends Plugin<DragDropManager> {
             mutations.add(() => activator.setAttribute('tabindex', '0'));
           }
 
+          let fallbackRole = defaultAttributes.role;
+
           if (!activator.hasAttribute('role') && !implicitRole(activator)) {
-            mutations.add(() =>
-              activator.setAttribute('role', defaultAttributes.role)
-            );
+            if (hasNestedInteractiveElement(activator)) fallbackRole = 'group';
+            mutations.add(() => activator.setAttribute('role', fallbackRole));
           }
 
           if (!activator.hasAttribute('aria-roledescription')) {
@@ -183,7 +185,7 @@ export class Accessibility extends Plugin<DragDropManager> {
             );
           }
 
-          const stateAttributes = supportsPressedState(activator)
+          const stateAttributes = supportsPressedState(activator, fallbackRole)
             ? ['aria-pressed', 'aria-grabbed']
             : ['aria-grabbed'];
 

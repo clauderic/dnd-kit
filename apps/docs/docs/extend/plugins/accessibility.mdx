@@ -182,7 +182,7 @@ function App() {
 
 The plugin automatically sets the following attributes on draggable activator elements (the handle or, if no handle is set, the draggable element itself):
 
-- `role="button"`: unless the element is already a `<button>`, is a link (`<a>` with an `href`), or has an explicit `role`
+- `role="button"`: the plugin preserves native buttons, links (`<a>` with an `href`), and explicit roles. When assigning a role, it uses `role="group"` without `aria-pressed` if the activator already contains interactive descendants such as buttons, links, or editable content in its light DOM.
 - `aria-roledescription="draggable"`
 - `aria-describedby` — points to a hidden element containing screen reader instructions
 - `aria-grabbed`: reflects the current dragging state

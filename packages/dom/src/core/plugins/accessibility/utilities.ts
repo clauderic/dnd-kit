@@ -13,13 +13,12 @@ export function implicitRole(element: Element) {
   return null;
 }
 
-/**
- * The plugin sets `role="button"` on activators without a role, so a missing
- * role is treated as a button.
- */
-export function supportsPressedState(element: Element) {
+export function supportsPressedState(
+  element: Element,
+  fallbackRole = 'button'
+) {
   return (
-    (element.getAttribute('role') ?? implicitRole(element) ?? 'button') ===
+    (element.getAttribute('role') ?? implicitRole(element) ?? fallbackRole) ===
     'button'
   );
 }
