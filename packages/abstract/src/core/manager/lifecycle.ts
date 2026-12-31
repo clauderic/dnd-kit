@@ -15,6 +15,7 @@ export class DragSession<T extends Draggable, U extends Droppable> {
   readonly controller = new AbortController();
   private phase: Phase = StatusValue.InitializationPending;
   private stopEvent?: Event;
+  private skipDropAnimation = false;
   private dispose?: () => void;
 
   constructor(private readonly manager: DragDropManager<T, U>) {}
@@ -145,6 +146,9 @@ export class DragSession<T extends Draggable, U extends Droppable> {
           );
           return {resume, abort};
         },
+        skipDropAnimation: () => {
+          this.skipDropAnimation = true;
+        },
       });
     } catch (error) {
       this.reset();
@@ -162,6 +166,7 @@ export class DragSession<T extends Draggable, U extends Droppable> {
       await manager.renderer.rendering;
       if (!this.isCurrent()) return;
       this.phase = StatusValue.Dropped;
+      manager.dragOperation.dropAnimationSkipped = this.skipDropAnimation;
       manager.dragOperation.status.set(this.phase);
       if (!this.isCurrent()) return;
       const {source} = manager.dragOperation;

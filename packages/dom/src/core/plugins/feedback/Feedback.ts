@@ -472,7 +472,7 @@ export class Feedback extends Plugin<DragDropManager, FeedbackOptions> {
       const draggable = manager.registry.draggables.get(id);
       const focusTarget = draggable?.handle ?? draggable?.element;
 
-      if (isHTMLElement(focusTarget)) {
+      if (isHTMLElement(focusTarget) && focusTarget.isConnected) {
         focusTarget.focus();
       }
     };
@@ -526,6 +526,10 @@ export class Feedback extends Plugin<DragDropManager, FeedbackOptions> {
         }
 
         placeholder?.remove();
+
+        if (state.focusOwner === controller) {
+          requestAnimationFrame(restoreFocus);
+        }
       };
 
       if (feedbackElement === this.overlay) {
@@ -617,8 +621,19 @@ export class Feedback extends Plugin<DragDropManager, FeedbackOptions> {
             translate = {x: 0, y: 0};
           }
 
-          if (!translate || dropAnimationConfig === null) {
+          // A canceled animation or failed render must also release the source.
+          const finish = () => {
+            if (disposed) return;
+            if (isKeyboardOperation) state.focusOwner = controller;
             cleanup();
+          };
+
+          if (
+            !translate ||
+            dropAnimationConfig === null ||
+            dragOperation.dropAnimationSkipped
+          ) {
+            finish();
             return;
           }
 
@@ -640,13 +655,6 @@ export class Feedback extends Plugin<DragDropManager, FeedbackOptions> {
               },
               getElementMutationObserver: () => elementMutationObserver,
             });
-          };
-          // A canceled animation or failed render must also release the source.
-          const finish = () => {
-            if (disposed) return;
-            if (isKeyboardOperation) state.focusOwner = controller;
-            cleanup();
-            if (state.focusOwner) requestAnimationFrame(restoreFocus);
           };
           try {
             manager.renderer.rendering.then(animate).then(finish, finish);

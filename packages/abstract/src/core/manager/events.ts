@@ -138,6 +138,7 @@ export type DragDropEventMap<
     nativeEvent?: Event;
     canceled: boolean;
     suspend(): {resume(): void; abort(): void};
+    skipDropAnimation(): void;
   };
 };
 
