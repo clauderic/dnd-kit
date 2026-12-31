@@ -10,7 +10,11 @@ import {
   defaultScreenReaderInstructions,
 } from './defaults.ts';
 import type {Announcements, ScreenReaderInstructions} from './types.ts';
-import {implicitRole, isFocusable, supportsPressedState} from './utilities.ts';
+import {
+  hasInteractiveDescendant,
+  implicitRole,
+  isFocusable,
+} from './utilities.ts';
 import {createHiddenText} from './HiddenText.ts';
 import {createLiveRegion} from './LiveRegion.ts';
 
@@ -162,10 +166,16 @@ export class Accessibility extends Plugin<DragDropManager> {
             mutations.add(() => activator.setAttribute('tabindex', '0'));
           }
 
-          if (!activator.hasAttribute('role') && !implicitRole(activator)) {
-            mutations.add(() =>
-              activator.setAttribute('role', defaultAttributes.role)
-            );
+          const existingRole =
+            activator.getAttribute('role') ?? implicitRole(activator);
+          const role =
+            existingRole ??
+            (hasInteractiveDescendant(activator)
+              ? 'group'
+              : defaultAttributes.role);
+
+          if (existingRole === null) {
+            mutations.add(() => activator.setAttribute('role', role));
           }
 
           if (!activator.hasAttribute('aria-roledescription')) {
@@ -183,9 +193,10 @@ export class Accessibility extends Plugin<DragDropManager> {
             );
           }
 
-          const stateAttributes = supportsPressedState(activator)
-            ? ['aria-pressed', 'aria-grabbed']
-            : ['aria-grabbed'];
+          const stateAttributes =
+            role === 'button'
+              ? ['aria-pressed', 'aria-grabbed']
+              : ['aria-grabbed'];
 
           for (const key of stateAttributes) {
             const value = String(draggable.isDragging);
