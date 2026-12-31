@@ -20,12 +20,13 @@ Use `Feedback.configure()` to customize the drop animation or other options:
 import {DragDropManager, Feedback} from '@dnd-kit/dom';
 
 const manager = new DragDropManager({
-  plugins: (defaults) => [
-    ...defaults,
-    Feedback.configure({ dropAnimation: null }),
-  ],
+plugins: (defaults) => [
+...defaults,
+Feedback.configure({ dropAnimation: null }),
+],
 });
-```
+
+````
 
 ```tsx React
 import {DragDropProvider} from '@dnd-kit/react';
@@ -43,17 +44,19 @@ function App() {
     </DragDropProvider>
   );
 }
-```
+````
 
 ```vue Vue
 <script setup>
-import {DragDropProvider} from '@dnd-kit/vue';
-import {Feedback} from '@dnd-kit/dom';
+import { DragDropProvider } from '@dnd-kit/vue';
+import { Feedback } from '@dnd-kit/dom';
 </script>
 
 <template>
   <DragDropProvider
-    :plugins="(defaults) => [...defaults, Feedback.configure({ dropAnimation: null })]"
+    :plugins="
+      (defaults) => [...defaults, Feedback.configure({ dropAnimation: null })]
+    "
   >
     <!-- ... -->
   </DragDropProvider>
@@ -74,8 +77,8 @@ import {Feedback} from '@dnd-kit/dom';
 ```
 
 ```tsx Solid
-import {DragDropProvider} from '@dnd-kit/solid';
-import {Feedback} from '@dnd-kit/dom';
+import { DragDropProvider } from '@dnd-kit/solid';
+import { Feedback } from '@dnd-kit/dom';
 
 function App() {
   return (
@@ -90,6 +93,7 @@ function App() {
   );
 }
 ```
+
 </CodeGroup>
 
 ## Per-entity configuration
@@ -102,19 +106,20 @@ import {useDraggable} from '@dnd-kit/react';
 import {Feedback} from '@dnd-kit/dom';
 
 function Draggable({id}) {
-  const {ref} = useDraggable({
-    id,
-    plugins: [
-      Feedback.configure({
-        feedback: 'clone',
-        dropAnimation: null,
-      }),
-    ],
-  });
+const {ref} = useDraggable({
+id,
+plugins: [
+Feedback.configure({
+feedback: 'clone',
+dropAnimation: null,
+}),
+],
+});
 
-  return <button ref={ref}>Draggable</button>;
+return <button ref={ref}>Draggable</button>;
 }
-```
+
+````
 
 ```ts TypeScript
 import {Draggable, Feedback} from '@dnd-kit/dom';
@@ -129,7 +134,8 @@ const draggable = new Draggable({
     }),
   ],
 }, manager);
-```
+````
+
 </CodeGroup>
 
 ### Per-entity options
@@ -137,35 +143,38 @@ const draggable = new Draggable({
 <ParamField path="feedback" type="FeedbackType">
   The type of visual feedback to show during drag for this entity.
 
-  - `'default'` — the original element moves with the drag
-  - `'clone'` — a copy of the element stays in place while the original moves
-  - `'move'` — the element moves without a placeholder
-  - `'none'` — no visual feedback (useful for custom drag overlays)
-</ParamField>
+- `'default'` — the original element moves with the drag
+- `'clone'` — a copy of the element stays in place while the original moves
+- `'move'` — the element moves without a placeholder
+- `'none'` — no visual feedback (useful for custom drag overlays)
+  </ParamField>
 
 <ParamField path="dropAnimation" type="DropAnimation | null">
-  Customize or disable the drop animation for this entity. Overrides the global `dropAnimation` option.
+  Customize or disable the drop animation for this entity. Overrides the global
+  `dropAnimation` option.
 </ParamField>
 
 ## Skipping the drop animation for one drop
 
 Call `event.skipDropAnimation()` in `onDragEnd` to skip the Feedback animation for that drop only. If you suspend the drop, call it before resuming. The configured `dropAnimation` still applies to other drops.
 
+<CodeGroup>
 ```tsx React
 import {DragDropProvider} from '@dnd-kit/react';
 
 function App() {
-  return (
-    <DragDropProvider
-      onDragEnd={(event) => {
-        if (event.operation.target?.id === 'archive') {
-          event.skipDropAnimation();
-        }
-      }}
-    />
-  );
+return (
+<DragDropProvider
+onDragEnd={(event) => {
+if (event.operation.target?.id === 'archive') {
+event.skipDropAnimation();
 }
-```
+}}
+/>
+);
+}
+
+````
 
 ```ts TypeScript
 manager.monitor.addEventListener('dragend', (event) => {
@@ -173,31 +182,38 @@ manager.monitor.addEventListener('dragend', (event) => {
     event.skipDropAnimation();
   }
 });
-```
+````
+
+</CodeGroup>
 
 ## Global options
 
 <ParamField path="dropAnimation" type="DropAnimation | null">
   Customize or disable the drop animation that plays when a dragged element is released.
 
-  - `undefined` (default) — use the built-in drop animation
-  - `null` — disable the drop animation entirely
-  - `DropAnimationOptions` — customize the duration and easing of the built-in animation
-  - `DropAnimationFunction` — provide a fully custom animation function
-</ParamField>
+- `undefined` (default) — use the built-in drop animation
+- `null` — disable the drop animation entirely
+- `DropAnimationOptions` — customize the duration and easing of the built-in animation
+- `DropAnimationFunction` — provide a fully custom animation function
+  </ParamField>
 
 <ParamField path="keyboardTransition" type="KeyboardTransition | null">
   Customize or disable the CSS transition applied when moving elements via keyboard.
 
-  By default, keyboard-driven moves animate with `250ms cubic-bezier(0.25, 1, 0.5, 1)`. This transition is automatically disabled when the user prefers reduced motion.
+By default, keyboard-driven moves animate with `250ms cubic-bezier(0.25, 1, 0.5, 1)`. This transition is automatically disabled when the user prefers reduced motion.
 
-  - `undefined` (default) — use the built-in keyboard transition
-  - `null` — disable the transition (moves are instant, like pointer operations)
-  - `{ duration, easing }` — customize the transition duration (in ms) and CSS easing function
-</ParamField>
+- `undefined` (default) — use the built-in keyboard transition
+- `null` — disable the transition (moves are instant, like pointer operations)
+- `{ duration, easing }` — customize the transition duration (in ms) and CSS easing function
+  </ParamField>
 
-<ParamField path="rootElement" type="Element | ((source: Draggable) => Element)">
-  An element (or a function returning one) to use as the root container for the dragged element. When set, the dragged element is moved into this container during the drag operation.
+<ParamField
+  path="rootElement"
+  type="Element | ((source: Draggable) => Element)"
+>
+  An element (or a function returning one) to use as the root container for the
+  dragged element. When set, the dragged element is moved into this container
+  during the drag operation.
 </ParamField>
 
 ## CSS Cascade Layer

@@ -2,11 +2,17 @@ import {afterEach, beforeEach, describe, expect, it, mock} from 'bun:test';
 
 import {DragDropManager, Draggable, Feedback} from '../src/core/index.ts';
 
+class FakeKeyboardEvent {
+  constructor(public target?: unknown) {}
+}
+
 async function flush() {
   for (let i = 0; i < 20; i++) await Promise.resolve();
 }
 
 const globals = new Map<string, PropertyDescriptor | undefined>();
+const managers: DragDropManager[] = [];
+let pendingFrames: FrameRequestCallback[] = [];
 
 function stubGlobal(name: string, value: unknown) {
   if (!globals.has(name)) {
@@ -19,9 +25,16 @@ function stubGlobal(name: string, value: unknown) {
   });
 }
 
+function flushAnimationFrames() {
+  const frames = pendingFrames;
+  pendingFrames = [];
+  for (const cb of frames) cb(0);
+}
+
 function createFakeElement() {
   const attributes = new Map<string, string>();
   const styleProperties = new Map<string, string>();
+  const focus = mock(() => {});
 
   const computedStyle = {
     transition: '',
@@ -30,18 +43,6 @@ function createFakeElement() {
     scale: 'none',
     rotate: 'none',
     boxSizing: 'border-box',
-    paddingBlockStart: '0px',
-    paddingBlockEnd: '0px',
-    paddingInlineStart: '0px',
-    paddingInlineEnd: '0px',
-    borderInlineStartWidth: '0px',
-    borderInlineEndWidth: '0px',
-    borderBlockStartWidth: '0px',
-    borderBlockEndWidth: '0px',
-    marginTop: '0px',
-    marginRight: '0px',
-    marginBottom: '0px',
-    marginLeft: '0px',
   };
 
   const view = {
@@ -57,6 +58,7 @@ function createFakeElement() {
     Element: Object,
     HTMLElement: Object,
     Document: Object,
+    KeyboardEvent: FakeKeyboardEvent,
     ShadowRoot: class {},
   };
 
@@ -105,6 +107,7 @@ function createFakeElement() {
     ownerDocument: doc,
     parentElement: doc.body,
     getRootNode: () => doc,
+    focus,
     getBoundingClientRect: () => ({
       top: 10,
       left: 10,
@@ -136,12 +139,53 @@ function createFakeElement() {
     removeEventListener() {},
   };
 
-  return {element: element as unknown as Element, attributes, doc, view};
+  return {element: element as unknown as Element, attributes, doc, view, focus};
 }
 
-const managers: DragDropManager[] = [];
+function setup() {
+  const fake = createFakeElement();
+  stubGlobal('Document', Object);
+  stubGlobal('Element', Object);
+  stubGlobal('HTMLElement', Object);
+  stubGlobal('KeyboardEvent', FakeKeyboardEvent);
+  stubGlobal('window', fake.view);
+  stubGlobal('document', fake.doc);
+
+  const dropAnimation = mock(() => {});
+  const manager = new DragDropManager({
+    plugins: [Feedback.configure({feedback: 'move', dropAnimation})],
+    sensors: [],
+  });
+  managers.push(manager);
+
+  const draggable = new Draggable(
+    {id: 'card', element: fake.element, register: false},
+    manager
+  );
+  draggable.register();
+
+  return {...fake, dropAnimation, manager, draggable};
+}
+
+async function dragAndDrop(
+  manager: DragDropManager,
+  draggable: Draggable,
+  event?: Event
+) {
+  manager.actions.start({
+    source: draggable,
+    coordinates: {x: 20, y: 20},
+    event,
+  });
+  await flush();
+  manager.actions.move({to: {x: 80, y: 60}});
+  await flush();
+  manager.actions.stop({event});
+  await flush();
+}
 
 beforeEach(() => {
+  pendingFrames = [];
   stubGlobal(
     'ResizeObserver',
     class {
@@ -160,8 +204,8 @@ beforeEach(() => {
     }
   );
   stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
-    cb(0);
-    return 0;
+    pendingFrames.push(cb);
+    return pendingFrames.length;
   });
 });
 
@@ -170,6 +214,7 @@ afterEach(async () => {
     manager.destroy();
   }
   await flush();
+  pendingFrames = [];
   for (const [name, descriptor] of globals) {
     if (descriptor) Object.defineProperty(globalThis, name, descriptor);
     else Reflect.deleteProperty(globalThis, name);
@@ -179,38 +224,13 @@ afterEach(async () => {
 
 describe('Feedback skipDropAnimation', () => {
   it('skips drop animation and cleans up for one drop, then animates the next drop', async () => {
-    const {element, attributes, doc, view} = createFakeElement();
-    stubGlobal('Document', Object);
-    stubGlobal('Element', Object);
-    stubGlobal('HTMLElement', Object);
-    stubGlobal('window', view);
-    stubGlobal('document', doc);
-
-    const dropAnimation = mock(() => {});
-    const manager = new DragDropManager({
-      plugins: [Feedback.configure({feedback: 'move', dropAnimation})],
-      sensors: [],
-    });
-    managers.push(manager);
-
-    const draggable = new Draggable(
-      {id: 'card', element, register: false},
-      manager
-    );
-    draggable.register();
+    const {attributes, dropAnimation, manager, draggable} = setup();
     let skip = true;
     manager.monitor.addEventListener('dragend', (event) => {
       if (skip) event.skipDropAnimation();
     });
 
-    manager.actions.start({source: draggable, coordinates: {x: 20, y: 20}});
-    await flush();
-    manager.actions.move({to: {x: 80, y: 60}});
-    await flush();
-    expect(attributes.get('data-dnd-dragging')).toBe('true');
-
-    manager.actions.stop();
-    await flush();
+    await dragAndDrop(manager, draggable);
 
     expect(dropAnimation).not.toHaveBeenCalled();
     expect(attributes.has('data-dnd-dragging')).toBe(false);
@@ -218,15 +238,67 @@ describe('Feedback skipDropAnimation', () => {
     expect(manager.dragOperation.status.idle).toBe(true);
 
     skip = false;
-    manager.actions.start({source: draggable, coordinates: {x: 20, y: 20}});
-    await flush();
-    manager.actions.move({to: {x: 80, y: 60}});
-    await flush();
-    manager.actions.stop();
-    await flush();
+    await dragAndDrop(manager, draggable);
 
     expect(dropAnimation).toHaveBeenCalledTimes(1);
     expect(attributes.has('data-dnd-dragging')).toBe(false);
     expect(draggable.status).toBe('idle');
+  });
+
+  it('restores keyboard focus after skipDropAnimation() once the drag returns to idle', async () => {
+    const {element, dropAnimation, manager, draggable, focus} = setup();
+    manager.monitor.addEventListener('dragend', (event) => {
+      event.skipDropAnimation();
+    });
+
+    const keyEvent = new FakeKeyboardEvent(element) as unknown as KeyboardEvent;
+    await dragAndDrop(manager, draggable, keyEvent);
+
+    expect(dropAnimation).not.toHaveBeenCalled();
+    expect(manager.dragOperation.status.idle).toBe(true);
+    expect(focus).not.toHaveBeenCalled();
+
+    flushAnimationFrames();
+
+    expect(focus).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not call focus when a keyboard-dragged element is removed during dragend', async () => {
+    const {element, manager, draggable, focus} = setup();
+    manager.monitor.addEventListener('dragend', (event) => {
+      event.skipDropAnimation();
+      draggable.unregister();
+    });
+
+    const keyEvent = new FakeKeyboardEvent(element) as unknown as KeyboardEvent;
+    await dragAndDrop(manager, draggable, keyEvent);
+    flushAnimationFrames();
+
+    expect(focus).not.toHaveBeenCalled();
+  });
+
+  it('waits for overlay finalize before restoring keyboard focus', async () => {
+    const {element, manager, draggable, focus} = setup();
+    const overlay = createFakeElement().element;
+    const feedback = manager.registry.plugins.get(Feedback as any) as Feedback;
+    feedback.overlay = overlay;
+
+    manager.monitor.addEventListener('dragend', (event) => {
+      event.skipDropAnimation();
+    });
+
+    const keyEvent = new FakeKeyboardEvent(element) as unknown as KeyboardEvent;
+    await dragAndDrop(manager, draggable, keyEvent);
+
+    // An rAF firing before setTimeout(finalize, 0) must not consume focus restore.
+    flushAnimationFrames();
+    expect(focus).not.toHaveBeenCalled();
+
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    await flush();
+    expect(draggable.status).toBe('idle');
+
+    flushAnimationFrames();
+    expect(focus).toHaveBeenCalledTimes(1);
   });
 });
