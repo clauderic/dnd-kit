@@ -47,6 +47,7 @@
                       "extend/plugins/cursor",
                       "extend/plugins/debug",
                       "extend/plugins/feedback",
+                      "extend/plugins/prevent-selection",
                       "extend/plugins/style-injector"
                     ]
                   },
