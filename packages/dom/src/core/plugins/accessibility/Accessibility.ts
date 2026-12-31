@@ -1,7 +1,6 @@
 import {Plugin} from '@dnd-kit/abstract';
 import {isSafari, generateUniqueId, scheduler} from '@dnd-kit/dom/utilities';
 
-import {hasNestedInteractiveElement} from '../../../utilities/element/isInteractiveElement.ts';
 import type {DragDropManager} from '../../manager/index.ts';
 import {
   defaultAnnouncements,
@@ -11,7 +10,11 @@ import {
   defaultScreenReaderInstructions,
 } from './defaults.ts';
 import type {Announcements, ScreenReaderInstructions} from './types.ts';
-import {implicitRole, isFocusable, supportsPressedState} from './utilities.ts';
+import {
+  hasInteractiveDescendant,
+  implicitRole,
+  isFocusable,
+} from './utilities.ts';
 import {createHiddenText} from './HiddenText.ts';
 import {createLiveRegion} from './LiveRegion.ts';
 
@@ -163,11 +166,16 @@ export class Accessibility extends Plugin<DragDropManager> {
             mutations.add(() => activator.setAttribute('tabindex', '0'));
           }
 
-          let fallbackRole = defaultAttributes.role;
+          const existingRole =
+            activator.getAttribute('role') ?? implicitRole(activator);
+          const role =
+            existingRole ??
+            (hasInteractiveDescendant(activator)
+              ? 'group'
+              : defaultAttributes.role);
 
-          if (!activator.hasAttribute('role') && !implicitRole(activator)) {
-            if (hasNestedInteractiveElement(activator)) fallbackRole = 'group';
-            mutations.add(() => activator.setAttribute('role', fallbackRole));
+          if (existingRole === null) {
+            mutations.add(() => activator.setAttribute('role', role));
           }
 
           if (!activator.hasAttribute('aria-roledescription')) {
@@ -185,9 +193,10 @@ export class Accessibility extends Plugin<DragDropManager> {
             );
           }
 
-          const stateAttributes = supportsPressedState(activator, fallbackRole)
-            ? ['aria-pressed', 'aria-grabbed']
-            : ['aria-grabbed'];
+          const stateAttributes =
+            role === 'button'
+              ? ['aria-pressed', 'aria-grabbed']
+              : ['aria-grabbed'];
 
           for (const key of stateAttributes) {
             const value = String(draggable.isDragging);

@@ -2,18 +2,32 @@ import {afterEach, beforeEach, describe, expect, it} from 'bun:test';
 
 import {Accessibility, DragDropManager, Draggable} from '../src/core/index.ts';
 import {
+  hasInteractiveDescendant,
   implicitRole,
   supportsPressedState,
 } from '../src/core/plugins/accessibility/utilities.ts';
+
+function matchesHtml(html: string, selector: string) {
+  let matched = false;
+  new HTMLRewriter()
+    .on(selector, {
+      element() {
+        matched = true;
+      },
+    })
+    .transform(html);
+  return matched;
+}
 
 function createElement(
   role: string | null,
   tagName = 'DIV',
   attributes: Record<string, string> = {},
-  options: {hasNestedInteractive?: boolean} = {}
+  childrenHtml = ''
 ) {
   const values: Record<string, string> =
     role === null ? {...attributes} : {...attributes, role};
+  let queryCalls = 0;
 
   return {
     tagName,
@@ -22,13 +36,16 @@ function createElement(
     setAttribute: (name: string, value: string) => {
       values[name] = value;
     },
-    querySelector: (selector: string) =>
-      options.hasNestedInteractive &&
-      selector.includes('button:not([disabled])') &&
-      selector.includes('input:not([disabled]):not([type="hidden"])')
+    querySelector: (selector: string) => {
+      queryCalls += 1;
+      return childrenHtml && matchesHtml(childrenHtml, selector)
         ? ({} as Element)
-        : null,
-  } as unknown as Element;
+        : null;
+    },
+    get queryCalls() {
+      return queryCalls;
+    },
+  } as unknown as Element & {readonly queryCalls: number};
 }
 
 describe('implicitRole', () => {
@@ -64,13 +81,96 @@ describe('supportsPressedState', () => {
       false
     );
   });
+});
 
-  it('respects a non-button fallback role when no role is set', () => {
-    expect(supportsPressedState(createElement(null), 'group')).toBe(false);
-    expect(supportsPressedState(createElement('button'), 'group')).toBe(true);
-    expect(supportsPressedState(createElement(null, 'BUTTON'), 'group')).toBe(
-      true
-    );
+describe('hasInteractiveDescendant', () => {
+  it('detects native controls, focusable elements, and interactive ARIA roles', () => {
+    expect(
+      hasInteractiveDescendant(
+        createElement(null, 'DIV', {}, '<button>x</button>')
+      )
+    ).toBe(true);
+    expect(
+      hasInteractiveDescendant(
+        createElement(null, 'DIV', {}, '<button disabled>x</button>')
+      )
+    ).toBe(true);
+    expect(
+      hasInteractiveDescendant(
+        createElement(null, 'DIV', {}, '<a href="/">x</a>')
+      )
+    ).toBe(true);
+    expect(
+      hasInteractiveDescendant(
+        createElement(null, 'DIV', {}, '<details>x</details>')
+      )
+    ).toBe(true);
+    expect(
+      hasInteractiveDescendant(
+        createElement(null, 'DIV', {}, '<div contenteditable>x</div>')
+      )
+    ).toBe(true);
+    expect(
+      hasInteractiveDescendant(
+        createElement(null, 'DIV', {}, '<div tabindex="0">x</div>')
+      )
+    ).toBe(true);
+    expect(
+      hasInteractiveDescendant(
+        createElement(null, 'DIV', {}, '<div role="button">x</div>')
+      )
+    ).toBe(true);
+    expect(
+      hasInteractiveDescendant(
+        createElement(null, 'DIV', {}, '<span role="BUTTON">x</span>')
+      )
+    ).toBe(true);
+    expect(
+      hasInteractiveDescendant(
+        createElement(null, 'DIV', {}, '<span role="switch button">x</span>')
+      )
+    ).toBe(true);
+  });
+
+  it('ignores non-interactive descendants', () => {
+    expect(
+      hasInteractiveDescendant(
+        createElement(null, 'DIV', {}, '<span>plain</span>')
+      )
+    ).toBe(false);
+    expect(
+      hasInteractiveDescendant(
+        createElement(null, 'DIV', {}, '<input type="hidden" value="1" />')
+      )
+    ).toBe(false);
+    expect(
+      hasInteractiveDescendant(
+        createElement(null, 'DIV', {}, '<input type="HIDDEN" value="1" />')
+      )
+    ).toBe(false);
+    expect(
+      hasInteractiveDescendant(createElement(null, 'DIV', {}, '<a>no href</a>'))
+    ).toBe(false);
+    expect(
+      hasInteractiveDescendant(
+        createElement(null, 'DIV', {}, '<div contenteditable="FALSE">x</div>')
+      )
+    ).toBe(false);
+    expect(
+      hasInteractiveDescendant(
+        createElement(null, 'DIV', {}, '<div tabindex="-1">x</div>')
+      )
+    ).toBe(false);
+    expect(
+      hasInteractiveDescendant(
+        createElement(null, 'DIV', {}, '<div role="presentation">x</div>')
+      )
+    ).toBe(false);
+    expect(
+      hasInteractiveDescendant(
+        createElement(null, 'DIV', {}, '<div role="button-like">x</div>')
+      )
+    ).toBe(false);
   });
 });
 
@@ -126,27 +226,45 @@ describe('Accessibility plugin activator roles', () => {
     });
     managers.push(manager);
 
-    const plain = createElement(null, 'DIV');
-    const nested = createElement(null, 'DIV', {}, {hasNestedInteractive: true});
+    const plain = createElement(null, 'DIV', {}, '<span>Title</span>');
+    const nestedNative = createElement(
+      null,
+      'DIV',
+      {},
+      '<button>Edit</button>'
+    );
+    const nestedAriaButton = createElement(
+      null,
+      'DIV',
+      {},
+      '<div role="button" tabindex="0">Delete</div>'
+    );
     const explicit = createElement(
       'button',
       'DIV',
       {},
-      {hasNestedInteractive: true}
+      '<button>Edit</button>'
     );
-    const link = createElement(
+    const link = createElement(null, 'A', {href: '/item'}, '<span>Link</span>');
+    const cardWithHandle = createElement(
       null,
-      'A',
-      {href: '/item'},
-      {hasNestedInteractive: true}
+      'DIV',
+      {},
+      '<button>Delete</button>'
     );
+    const handle = createElement(null, 'DIV', {}, '<span>Drag</span>');
 
     new Draggable(
       {id: 'plain', element: plain, register: false},
       manager
     ).register();
+    const nestedDraggable = new Draggable(
+      {id: 'nested-native', element: nestedNative, register: false},
+      manager
+    );
+    nestedDraggable.register();
     new Draggable(
-      {id: 'nested', element: nested, register: false},
+      {id: 'nested-aria', element: nestedAriaButton, register: false},
       manager
     ).register();
     new Draggable(
@@ -157,19 +275,38 @@ describe('Accessibility plugin activator roles', () => {
       {id: 'link', element: link, register: false},
       manager
     ).register();
+    new Draggable(
+      {id: 'with-handle', element: cardWithHandle, handle, register: false},
+      manager
+    ).register();
 
     expect(plain.getAttribute('role')).toBe('button');
     expect(plain.getAttribute('aria-pressed')).toBe('false');
     expect(plain.getAttribute('aria-grabbed')).toBe('false');
 
-    expect(nested.getAttribute('role')).toBe('group');
-    expect(nested.getAttribute('aria-pressed')).toBeNull();
-    expect(nested.getAttribute('aria-grabbed')).toBe('false');
+    expect(nestedNative.getAttribute('role')).toBe('group');
+    expect(nestedNative.getAttribute('aria-pressed')).toBeNull();
+    expect(nestedNative.getAttribute('aria-grabbed')).toBe('false');
+
+    expect(nestedAriaButton.getAttribute('role')).toBe('group');
+    expect(nestedAriaButton.getAttribute('aria-pressed')).toBeNull();
+    expect(nestedAriaButton.getAttribute('aria-grabbed')).toBe('false');
 
     expect(explicit.getAttribute('role')).toBe('button');
     expect(explicit.getAttribute('aria-pressed')).toBe('false');
 
     expect(link.getAttribute('role')).toBeNull();
     expect(link.getAttribute('aria-pressed')).toBeNull();
+
+    // Separate non-interactive handle still gets role="button" even if outer element has buttons.
+    expect(handle.getAttribute('role')).toBe('button');
+    expect(handle.getAttribute('aria-pressed')).toBe('false');
+
+    // Subsequent effect runs keep role="group" without re-querying descendants.
+    const callsBefore = nestedNative.queryCalls;
+    nestedDraggable.disabled = true;
+    expect(nestedNative.getAttribute('aria-disabled')).toBe('true');
+    expect(nestedNative.getAttribute('aria-pressed')).toBeNull();
+    expect(nestedNative.queryCalls).toBe(callsBefore);
   });
 });

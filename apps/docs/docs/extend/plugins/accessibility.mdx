@@ -20,28 +20,29 @@ Use `Accessibility.configure()` to customize announcements, screen reader instru
 import {DragDropManager, Accessibility} from '@dnd-kit/dom';
 
 const manager = new DragDropManager({
-  plugins: (defaults) => [
-    ...defaults,
-    Accessibility.configure({
-      announcements: {
-        dragstart({operation: {source}}) {
-          if (!source) return;
-          return `Started dragging ${source.id}`;
-        },
-        dragover({operation: {source, target}}) {
-          if (!source || !target) return;
-          return `${source.id} is over ${target.id}`;
-        },
-        dragend({operation: {source, target}, canceled}) {
-          if (!source) return;
-          if (canceled) return `Dragging canceled`;
-          return `Dropped ${source.id} on ${target?.id ?? 'nothing'}`;
-        },
-      },
-    }),
-  ],
+plugins: (defaults) => [
+...defaults,
+Accessibility.configure({
+announcements: {
+dragstart({operation: {source}}) {
+if (!source) return;
+return `Started dragging ${source.id}`;
+},
+dragover({operation: {source, target}}) {
+if (!source || !target) return;
+return `${source.id} is over ${target.id}`;
+},
+dragend({operation: {source, target}, canceled}) {
+if (!source) return;
+if (canceled) return `Dragging canceled`;
+return `Dropped ${source.id} on ${target?.id ?? 'nothing'}`;
+},
+},
+}),
+],
 });
-```
+
+````
 
 ```tsx React
 import {DragDropProvider} from '@dnd-kit/react';
@@ -75,26 +76,26 @@ function App() {
     </DragDropProvider>
   );
 }
-```
+````
 
 ```vue Vue
 <script setup>
-import {DragDropProvider} from '@dnd-kit/vue';
-import {Accessibility} from '@dnd-kit/dom';
+import { DragDropProvider } from '@dnd-kit/vue';
+import { Accessibility } from '@dnd-kit/dom';
 
 const plugins = (defaults) => [
   ...defaults,
   Accessibility.configure({
     announcements: {
-      dragstart({operation: {source}}) {
+      dragstart({ operation: { source } }) {
         if (!source) return;
         return `Started dragging ${source.id}`;
       },
-      dragover({operation: {source, target}}) {
+      dragover({ operation: { source, target } }) {
         if (!source || !target) return;
         return `${source.id} is over ${target.id}`;
       },
-      dragend({operation: {source, target}, canceled}) {
+      dragend({ operation: { source, target }, canceled }) {
         if (!source) return;
         if (canceled) return `Dragging canceled`;
         return `Dropped ${source.id} on ${target?.id ?? 'nothing'}`;
@@ -144,8 +145,8 @@ const plugins = (defaults) => [
 ```
 
 ```tsx Solid
-import {DragDropProvider} from '@dnd-kit/solid';
-import {Accessibility} from '@dnd-kit/dom';
+import { DragDropProvider } from '@dnd-kit/solid';
+import { Accessibility } from '@dnd-kit/dom';
 
 function App() {
   return (
@@ -154,15 +155,15 @@ function App() {
         ...defaults,
         Accessibility.configure({
           announcements: {
-            dragstart({operation: {source}}) {
+            dragstart({ operation: { source } }) {
               if (!source) return;
               return `Started dragging ${source.id}`;
             },
-            dragover({operation: {source, target}}) {
+            dragover({ operation: { source, target } }) {
               if (!source || !target) return;
               return `${source.id} is over ${target.id}`;
             },
-            dragend({operation: {source, target}, canceled}) {
+            dragend({ operation: { source, target }, canceled }) {
               if (!source) return;
               if (canceled) return `Dragging canceled`;
               return `Dropped ${source.id} on ${target?.id ?? 'nothing'}`;
@@ -176,13 +177,14 @@ function App() {
   );
 }
 ```
+
 </CodeGroup>
 
 ## ARIA Attributes
 
 The plugin automatically sets the following attributes on draggable activator elements (the handle or, if no handle is set, the draggable element itself):
 
-- `role="button"`: the plugin preserves native buttons, links (`<a>` with an `href`), and explicit roles. When assigning a role, it uses `role="group"` without `aria-pressed` if the activator already contains interactive descendants such as buttons, links, or editable content in its light DOM.
+- `role="button"`: the plugin preserves native buttons, links (`<a>` with an `href`), and explicit roles. When assigning a role, it uses `role="group"` without `aria-pressed` if the activator already contains interactive descendants (such as buttons, links, editable content, or elements with interactive ARIA roles) in its light DOM.
 - `aria-roledescription="draggable"`
 - `aria-describedby` — points to a hidden element containing screen reader instructions
 - `aria-grabbed`: reflects the current dragging state
@@ -212,36 +214,44 @@ The default instructions read:
 <ParamField path="announcements" type="Announcements">
   Custom announcement functions for drag events. Each function receives the event and the `DragDropManager` instance, and returns a string to announce (or `undefined` to skip the announcement).
 
-  ```ts
-  interface Announcements {
-    dragstart: (event, manager) => string | undefined;
-    dragmove?: (event, manager) => string | undefined;
-    dragover?: (event, manager) => string | undefined;
-    dragend: (event, manager) => string | undefined;
-  }
-  ```
+```ts
+interface Announcements {
+  dragstart: (event, manager) => string | undefined;
+  dragmove?: (event, manager) => string | undefined;
+  dragover?: (event, manager) => string | undefined;
+  dragend: (event, manager) => string | undefined;
+}
+```
+
 </ParamField>
 
 <ParamField path="screenReaderInstructions" type="ScreenReaderInstructions">
   Custom screen reader instructions displayed in a visually hidden element that is referenced by `aria-describedby` on draggable activator elements.
 
-  ```ts
-  interface ScreenReaderInstructions {
-    draggable: string;
-  }
-  ```
+```ts
+interface ScreenReaderInstructions {
+  draggable: string;
+}
+```
+
 </ParamField>
 
 <ParamField path="debounce" type="number" default="500">
-  The number of milliseconds to debounce announcement updates. Only `dragover` and `dragmove` announcements are debounced; `dragstart` and `dragend` announcements are dispatched immediately.
+  The number of milliseconds to debounce announcement updates. Only `dragover`
+  and `dragmove` announcements are debounced; `dragstart` and `dragend`
+  announcements are dispatched immediately.
 </ParamField>
 
 <ParamField path="id" type="string">
-  A stable identifier used to generate the `id` attributes for the hidden description and live region elements. When not provided, a unique id is generated automatically. Useful when you need to reference these elements from outside the plugin.
+  A stable identifier used to generate the `id` attributes for the hidden
+  description and live region elements. When not provided, a unique id is
+  generated automatically. Useful when you need to reference these elements from
+  outside the plugin.
 </ParamField>
 
 <ParamField path="idPrefix" type="{description?: string; announcement?: string}">
   Custom prefixes for the generated element ids.
 
-  Defaults to `{description: 'dnd-kit-description', announcement: 'dnd-kit-announcement'}`.
+Defaults to `{description: 'dnd-kit-description', announcement: 'dnd-kit-announcement'}`.
+
 </ParamField>
