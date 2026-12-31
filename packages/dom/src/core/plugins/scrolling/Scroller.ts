@@ -163,8 +163,9 @@ export class Scroller extends CorePlugin<DragDropManager> {
     const {element, by} = this.#meta;
     this.#meta.state = 'applied';
 
-    if (by.y) element.scrollTop += by.y;
-    if (by.x) element.scrollLeft += by.x;
+    // Drag scrolling is already stepped per frame. Do not start a CSS smooth
+    // scroll that the next frame would immediately replace.
+    element.scrollBy({left: by.x, top: by.y, behavior: 'instant'});
   };
 
   public scroll = (

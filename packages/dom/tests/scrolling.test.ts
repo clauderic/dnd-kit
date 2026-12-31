@@ -1,4 +1,4 @@
-import {afterEach, beforeEach, describe, expect, it} from 'bun:test';
+import {afterEach, beforeEach, describe, expect, it, spyOn} from 'bun:test';
 import {DragDropManager, Draggable} from '@dnd-kit/abstract';
 import {
   AutoScroller,
@@ -50,6 +50,10 @@ function scrollable(transform = 'none') {
     scrollHeight: 300,
     scrollTop: 50,
     scrollLeft: 50,
+    scrollBy({left = 0, top = 0}: ScrollToOptions) {
+      this.scrollLeft += left;
+      this.scrollTop += top;
+    },
     getBoundingClientRect: () => ({left: 0, top: 0, width: 100, height: 100}),
   } as unknown as Element;
 }
@@ -98,6 +102,31 @@ describe('scroll geometry', () => {
         translate: '1px -1px 3px',
       })
     ).toEqual({x: 13, y: 12, z: 3, scaleX: 0, scaleY: -6});
+  });
+});
+
+describe('drag scrolling', () => {
+  it('applies both axes in a single instant step regardless of CSS scroll behavior', () => {
+    const manager = new DragDropManager() as unknown as DOMManager;
+    const scroller = new Scroller(manager);
+    const element = scrollable();
+    const scrollBy = spyOn(element, 'scrollBy');
+    scroller.getScrollableElements = () => new Set([element]);
+
+    try {
+      expect(scroller.scroll({by: {x: -1, y: -1}})).toBe(true);
+      frames.shift()!();
+      expect(scrollBy).toHaveBeenCalledTimes(1);
+      expect(scrollBy).toHaveBeenCalledWith({
+        left: -25,
+        top: -25,
+        behavior: 'instant',
+      });
+      expect([element.scrollLeft, element.scrollTop]).toEqual([25, 25]);
+    } finally {
+      scroller.destroy();
+      manager.destroy();
+    }
   });
 });
 
