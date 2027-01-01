@@ -433,13 +433,16 @@ export class PointerSensor extends Sensor<
         type: 'contextmenu',
         listener: preventDefault,
       },
-      {
-        type: 'keydown',
-        listener: this.handleKeyDown,
-      },
     ]);
 
     this.#cleanup.add(unbind);
+    this.#cleanup.add(
+      this.listeners.bind(ownerDocument, {
+        type: 'keydown',
+        listener: this.handleKeyDown,
+        options: {capture: true},
+      })
+    );
 
     // Flush the latest coordinates once the drag operation starts,
     // in case pointer moves were recorded while it was initializing.

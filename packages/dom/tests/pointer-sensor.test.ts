@@ -262,6 +262,38 @@ describe('PointerSensor', () => {
     manager.destroy();
   });
 
+  it('consumes Escape before bubble listeners while dragging', async () => {
+    const {manager, element, rendering, unbind, testDocument} = setup(() => []);
+    const dragend = jest.fn();
+    const closeDialog = jest.fn();
+    const escape = () =>
+      Object.assign(new TestKeyboardEvent('keydown', {cancelable: true}), {
+        key: 'Escape',
+      });
+
+    manager.monitor.addEventListener('dragend', dragend);
+    testDocument.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && !event.defaultPrevented) closeDialog();
+    });
+
+    element.dispatchEvent(new TestPointerEvent('pointerdown'));
+    rendering.resolve();
+    await flush();
+
+    testDocument.dispatchEvent(escape());
+    await flush();
+
+    expect(closeDialog).not.toHaveBeenCalled();
+    expect(dragend).toHaveBeenCalledTimes(1);
+    expect(dragend.mock.calls[0][0].canceled).toBe(true);
+
+    testDocument.dispatchEvent(escape());
+    expect(closeDialog).toHaveBeenCalledTimes(1);
+
+    unbind();
+    manager.destroy();
+  });
+
   it('records pointer moves received while the drag operation is initializing', async () => {
     const {manager, element, rendering, unbind} = setup(() => []);
     const dragmove = jest.fn();
