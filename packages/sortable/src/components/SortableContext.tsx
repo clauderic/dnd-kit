@@ -72,7 +72,8 @@ export function SortableContext({
   const previousItemsRef = useRef(items);
   const itemsHaveChanged = !itemsEqual(items, previousItemsRef.current);
   const disableTransforms =
-    (overIndex !== -1 && activeIndex === -1) || itemsHaveChanged;
+    isDragging &&
+    ((overIndex !== -1 && activeIndex === -1) || itemsHaveChanged);
   const disabled = normalizeDisabled(disabledProp);
 
   useIsomorphicLayoutEffect(() => {
