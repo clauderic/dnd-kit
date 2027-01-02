@@ -1,5 +1,5 @@
 import {CorePlugin, configurator} from '@dnd-kit/abstract';
-import {derived, reactive, untracked} from '@dnd-kit/state';
+import {computed, signal, untracked} from '@dnd-kit/state';
 import {getRoot, isDocument, isShadowRoot} from '@dnd-kit/dom/utilities';
 
 import type {DragDropManager} from '../../manager/index.ts';
@@ -48,11 +48,25 @@ export class StyleInjector extends CorePlugin<
    * Registered CSS rules, mapped to whether they are retained between drag
    * operations.
    */
-  @reactive
-  private accessor registeredRules = new Map<string, boolean>();
+  #registeredRules = signal(new Map<string, boolean>());
 
-  @reactive
-  private accessor additionalRoots = new Set<Document | ShadowRoot>();
+  private get registeredRules() {
+    return this.#registeredRules.value;
+  }
+
+  private set registeredRules(rules: Map<string, boolean>) {
+    this.#registeredRules.value = rules;
+  }
+
+  #additionalRoots = signal(new Set<Document | ShadowRoot>());
+
+  private get additionalRoots() {
+    return this.#additionalRoots.value;
+  }
+
+  private set additionalRoots(roots: Set<Document | ShadowRoot>) {
+    this.#additionalRoots.value = roots;
+  }
 
   /**
    * Roots that have taken part in a drag operation, where retained rules stay
@@ -114,19 +128,22 @@ export class StyleInjector extends CorePlugin<
     };
   }
 
-  @derived
+  // Moving between elements in the same root should not reinject styles.
+  #sourceRoot = computed(() =>
+    getRoot(this.manager.dragOperation.source?.element ?? null)
+  );
+  #targetRoot = computed(() =>
+    getRoot(this.manager.dragOperation.target?.element ?? null)
+  );
+
   private get sourceRoot() {
-    const {source} = this.manager.dragOperation;
-    return getRoot(source?.element ?? null);
+    return this.#sourceRoot.value;
   }
 
-  @derived
   private get targetRoot() {
-    const {target} = this.manager.dragOperation;
-    return getRoot(target?.element ?? null);
+    return this.#targetRoot.value;
   }
 
-  @derived
   private get roots(): Set<Document | ShadowRoot> {
     const {status} = this.manager.dragOperation;
 
@@ -317,8 +334,7 @@ export class StyleInjector extends CorePlugin<
   ): StyleRegistration | null {
     if (
       !(
-        'adoptedStyleSheets' in root &&
-        Array.isArray(root.adoptedStyleSheets)
+        'adoptedStyleSheets' in root && Array.isArray(root.adoptedStyleSheets)
       ) &&
       process.env.NODE_ENV !== 'production'
     ) {
@@ -365,3 +381,8 @@ export class StyleInjector extends CorePlugin<
 
   static configure = configurator(StyleInjector);
 }
+
+Object.defineProperties(StyleInjector.prototype, {
+  registeredRules: {enumerable: true},
+  additionalRoots: {enumerable: true},
+});

@@ -3,6 +3,7 @@ import type {DragDropManager, Droppable} from '@dnd-kit/dom';
 import {move} from '@dnd-kit/helpers';
 import {batch} from '@dnd-kit/state';
 
+import {moveElement} from '../../utilities/element/moveElement.ts';
 import {isPointerEvent} from '../../utilities/index.ts';
 import {Sortable, SortableDroppable} from '../sortable.ts';
 import {isSortable} from '../utilities.ts';
@@ -11,12 +12,16 @@ import {
   hasChanged,
   type SortableInstances,
 } from './OptimisticSortingPlugin.helpers.ts';
+import {createDragTasks} from '../../../../abstract/src/utilities/dragTasks.ts';
 
 const defaultGroup = '__default__';
 
 export class OptimisticSortingPlugin extends Plugin<DragDropManager> {
   constructor(manager: DragDropManager) {
     super(manager);
+
+    const tasks = createDragTasks(manager, () => !this.disabled);
+    let destroyed = false;
 
     const getSortableInstances = () => {
       const sortableInstances: SortableInstances = new Map();
@@ -166,69 +171,67 @@ export class OptimisticSortingPlugin extends Plugin<DragDropManager> {
 
         if (!sourceInstances || !targetInstances) return;
 
-        queueMicrotask(() => {
-          if (event.defaultPrevented) return;
+        return tasks.run(async (task) => {
+          const current = () =>
+            task.current && dragOperation.target?.id === target.id;
+          if (!current() || event.defaultPrevented) return;
 
-          // Wait for the renderer to handle the event before attempting to optimistically update
-          manager.renderer.rendering.then(() => {
-            const newInstances = getSortableInstances();
+          // Give controlled sorting its commit before attempting a fallback.
+          if (!(await task.waitFor(manager.renderer.rendering))) return;
+          if (!current() || event.defaultPrevented) return;
 
-            if (hasChanged(sortableIndices, instances, newInstances)) {
-              // At least one index or group was changed so we should abort optimistic updates
-              return;
+          const newInstances = getSortableInstances();
+
+          if (hasChanged(sortableIndices, instances, newInstances)) {
+            // At least one index or group was changed so we should abort optimistic updates
+            return;
+          }
+
+          const sourceElement = source.sortable.element;
+          const targetElement = target.sortable.element;
+
+          if (!targetElement || !sourceElement) {
+            return;
+          }
+
+          if (!sameGroup && target.id === source.sortable.group) {
+            return;
+          }
+
+          const orderedSourceSortables = sort(sourceInstances);
+          const orderedTargetSortables = sameGroup
+            ? orderedSourceSortables
+            : sort(targetInstances);
+          const sourceGroup = source.sortable.group ?? defaultGroup;
+          const targetGroup = target.sortable.group ?? defaultGroup;
+          const state = {
+            [sourceGroup]: orderedSourceSortables,
+            [targetGroup]: orderedTargetSortables,
+          };
+          const newState = move(state, event);
+
+          if (state === newState) return;
+
+          const sourceIndex = newState[targetGroup].indexOf(source.sortable);
+          const targetIndex = newState[targetGroup].indexOf(target.sortable);
+
+          reorder(sourceElement, sourceIndex, targetElement, targetIndex);
+
+          batch(() => {
+            for (const [index, sortable] of newState[sourceGroup].entries()) {
+              sortable.index = index;
             }
 
-            const sourceElement = source.sortable.element;
-            const targetElement = target.sortable.element;
-
-            if (!targetElement || !sourceElement) {
-              return;
-            }
-
-            if (!sameGroup && target.id === source.sortable.group) {
-              return;
-            }
-
-            const orderedSourceSortables = sort(sourceInstances);
-            const orderedTargetSortables = sameGroup
-              ? orderedSourceSortables
-              : sort(targetInstances);
-            const sourceGroup = source.sortable.group ?? defaultGroup;
-            const targetGroup = target.sortable.group ?? defaultGroup;
-            const state = {
-              [sourceGroup]: orderedSourceSortables,
-              [targetGroup]: orderedTargetSortables,
-            };
-            const newState = move(state, event);
-
-            if (state === newState) return;
-
-            const sourceIndex = newState[targetGroup].indexOf(source.sortable);
-            const targetIndex = newState[targetGroup].indexOf(target.sortable);
-
-            manager.collisionObserver.disable();
-
-            reorder(sourceElement, sourceIndex, targetElement, targetIndex);
-
-            batch(() => {
-              for (const [index, sortable] of newState[sourceGroup].entries()) {
+            if (!sameGroup) {
+              for (const [index, sortable] of newState[targetGroup].entries()) {
+                sortable.group = target.sortable.group;
                 sortable.index = index;
               }
-
-              if (!sameGroup) {
-                for (const [index, sortable] of newState[
-                  targetGroup
-                ].entries()) {
-                  sortable.group = target.sortable.group;
-                  sortable.index = index;
-                }
-              }
-            });
-
-            manager.actions
-              .setDropTarget(source.id)
-              .then(() => manager.collisionObserver.enable());
+            }
           });
+
+          if (!current()) return;
+          await task.waitFor(manager.actions.setDropTarget(source.id));
         });
       }),
       manager.monitor.addEventListener('dragend', (event, manager) => {
@@ -239,9 +242,9 @@ export class OptimisticSortingPlugin extends Plugin<DragDropManager> {
         }
 
         const {dragOperation} = manager;
-        const {source} = dragOperation;
+        const {source, controller} = dragOperation;
 
-        if (!isSortable(source)) {
+        if (!controller || !isSortable(source)) {
           return;
         }
 
@@ -252,7 +255,16 @@ export class OptimisticSortingPlugin extends Plugin<DragDropManager> {
           return;
         }
 
-        queueMicrotask(() => {
+        // Cancellation has already aborted the controller. A rollback may
+        // finish for that controller only, never for a subsequent drag.
+        const current = () =>
+          !destroyed &&
+          dragOperation.controller === controller &&
+          dragOperation.source?.id === source.id &&
+          dragOperation.canceled;
+
+        queueMicrotask(async () => {
+          if (!current()) return;
           const instances = getSortableInstances();
           const sortableIndices = getSortableIndices(instances);
           const initialGroupInstances = instances.get(
@@ -261,8 +273,14 @@ export class OptimisticSortingPlugin extends Plugin<DragDropManager> {
 
           if (!initialGroupInstances) return;
 
-          // Wait for the renderer to handle the event before attempting to optimistically update
-          manager.renderer.rendering.then(() => {
+          // An extra promise reaction here can let an immediate drop reset
+          // the controller before this rollback runs.
+          try {
+            await manager.renderer.rendering;
+          } catch {
+            return;
+          }
+          if (current()) {
             const newInstances = getSortableInstances();
 
             if (hasChanged(sortableIndices, instances, newInstances)) {
@@ -296,17 +314,19 @@ export class OptimisticSortingPlugin extends Plugin<DragDropManager> {
                 }
               }
             });
-          });
+          }
         });
       }),
     ];
 
     this.destroy = () => {
+      destroyed = true;
       crossListHover = undefined;
 
       for (const unsubscribeListener of unsubscribe) {
         unsubscribeListener();
       }
+      tasks.destroy();
     };
   }
 }
@@ -327,9 +347,9 @@ function reorder(
   targetElement: Element,
   targetIndex: number
 ) {
-  const position = targetIndex < sourceIndex ? 'afterend' : 'beforebegin';
+  const position = targetIndex < sourceIndex ? 'after' : 'before';
 
-  targetElement.insertAdjacentElement(position, sourceElement);
+  moveElement(sourceElement, position, targetElement);
 }
 
 function sortByIndex(a: Sortable, b: Sortable) {

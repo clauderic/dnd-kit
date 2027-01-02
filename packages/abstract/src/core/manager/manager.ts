@@ -8,6 +8,7 @@ import type {Modifier, Modifiers} from '../modifiers/index.ts';
 import {descriptor} from '../plugins/utilities.ts';
 
 import {DragActions} from './actions.ts';
+import {actionState} from './completion.ts';
 import {DragDropRegistry} from './registry.ts';
 import {DragOperation} from './operation.ts';
 import {DragDropMonitor} from './events.ts';
@@ -74,6 +75,17 @@ export class DragDropManager<T extends Draggable, U extends Droppable> {
 
   /** Handles rendering of drag and drop visual feedback */
   public renderer: Renderer;
+
+  /**
+   * Platform managers can include layout work in action completion without
+   * replacing the renderer supplied by the application.
+   */
+  protected static setActionRenderer?(
+    manager: DragDropManager<any, any>,
+    renderer: Renderer | undefined
+  ) {
+    actionState(manager).renderer = renderer;
+  }
 
   /**
    * Creates a new drag and drop manager instance.
@@ -185,13 +197,16 @@ export class DragDropManager<T extends Draggable, U extends Droppable> {
    * Cleans up resources and stops any active drag operations.
    */
   public destroy = () => {
-    if (!this.dragOperation.status.idle) {
-      this.actions.stop({canceled: true});
+    try {
+      if (!this.dragOperation.status.idle) {
+        this.actions.stop({canceled: true});
+      }
+    } finally {
+      this.dragOperation.modifiers.forEach((modifier) => modifier.destroy());
+      this.registry.destroy();
+      this.collisionObserver.destroy();
+      // Suspensions and renderer promises may never settle after unmount.
+      actionState(this).session?.reset();
     }
-
-    this.dragOperation.modifiers.forEach((modifier) => modifier.destroy());
-
-    this.registry.destroy();
-    this.collisionObserver.destroy();
   };
 }

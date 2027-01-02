@@ -1,5 +1,25 @@
 # @dnd-kit/dom
 
+## 0.5.4
+
+### Patch Changes
+
+- [#2222](https://github.com/clauderic/dnd-kit/pull/2222) [`b40d16e`](https://github.com/clauderic/dnd-kit/commit/b40d16e04fe546f8f57f6f32dc898d9e7a471de1) Thanks [@AdzerKI](https://github.com/AdzerKI)! - The `Accessibility` plugin no longer sets `role="button"` and `aria-pressed` on draggable activators that are links (`<a href>`), so they keep their native `link` role.
+
+- [#2206](https://github.com/clauderic/dnd-kit/pull/2206) [`7584056`](https://github.com/clauderic/dnd-kit/commit/7584056c6d7e7bfe54c096e2457ecd27fc2894c1) Thanks [@itisrmk](https://github.com/itisrmk)! - Keep the dragged item visible with `feedback: 'move'` when optimistic sorting moves it in the DOM.
+
+- [#2177](https://github.com/clauderic/dnd-kit/pull/2177) [`e934aea`](https://github.com/clauderic/dnd-kit/commit/e934aea0593ecf0f8add74e87cd7c9aea114c3ff) Thanks [@jhsgumban](https://github.com/jhsgumban)! - Fixed the dragged element being offset by its own margins. The Feedback plugin positions the element with `top` and `left`, so margins set inline or by stylesheets on sortable and draggable items no longer shift it away from the pointer.
+
+- [#2226](https://github.com/clauderic/dnd-kit/pull/2226) [`504813a`](https://github.com/clauderic/dnd-kit/commit/504813afdef1c6379d3a0e3f7e7787e6f2330f77) Thanks [@RafuCyberSec](https://github.com/RafuCyberSec)! - Remove the window `touchmove` listener added by `PointerSensor` once the last binding for that window unbinds, instead of leaving a non-passive listener on the window for the life of the page.
+
+- [#2207](https://github.com/clauderic/dnd-kit/pull/2207) [`f6d4d0d`](https://github.com/clauderic/dnd-kit/commit/f6d4d0d5c912a8312a12f09a8947d33466ca7558) Thanks [@itisrmk](https://github.com/itisrmk)! - Release the keyboard drag listener and restore auto-scrolling when a keyboard drag is ended programmatically.
+
+- Updated dependencies [[`8928388`](https://github.com/clauderic/dnd-kit/commit/89283883d53acea07c0747ddca1f0f59b77690b4)]:
+  - @dnd-kit/abstract@0.5.4
+  - @dnd-kit/collision@0.5.4
+  - @dnd-kit/geometry@0.5.4
+  - @dnd-kit/state@0.5.4
+
 ## 0.5.3
 
 ### Patch Changes

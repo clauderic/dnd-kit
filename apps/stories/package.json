@@ -31,7 +31,7 @@
   "devDependencies": {
     "@dnd-kit/eslint-config": "*",
     "@measured/auto-frame-component": "^0.1.7",
-    "@playwright/test": "^1.64.1",
+    "@playwright/test": "^1.66.0",
     "@storybook/addon-docs": "^9.1.21",
     "@storybook/addon-links": "^9.1.21",
     "@storybook/react-vite": "^9.1.21",

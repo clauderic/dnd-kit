@@ -206,8 +206,61 @@ describe('PointerSensor', () => {
     const sensor = new PointerSensor(manager, {activationConstraints});
     const unbind = sensor.bind(draggable);
 
-    return {manager, element, rendering, unbind};
+    return {
+      manager,
+      element,
+      rendering,
+      unbind,
+      sensor,
+      draggable,
+      testDocument,
+    };
   }
+
+  it('removes the window touchmove listener when the last binding unbinds', () => {
+    const {manager, unbind, sensor, draggable, testDocument} = setup(() => []);
+    const testWindow = testDocument.defaultView!;
+    const addEventListener = jest.spyOn(testWindow, 'addEventListener');
+    const removeEventListener = jest.spyOn(testWindow, 'removeEventListener');
+
+    // A second binding on the same window shares the existing listener
+    const unbindSecond = sensor.bind(draggable);
+
+    expect(addEventListener).not.toHaveBeenCalledWith(
+      'touchmove',
+      expect.any(Function),
+      expect.anything()
+    );
+
+    unbind();
+
+    expect(removeEventListener).not.toHaveBeenCalledWith(
+      'touchmove',
+      expect.any(Function),
+      expect.anything()
+    );
+
+    unbindSecond();
+
+    expect(removeEventListener).toHaveBeenCalledTimes(1);
+    expect(removeEventListener).toHaveBeenCalledWith(
+      'touchmove',
+      expect.any(Function),
+      expect.anything()
+    );
+
+    // Binding again after the listener was removed adds it back
+    const unbindThird = sensor.bind(draggable);
+
+    expect(addEventListener).toHaveBeenCalledWith(
+      'touchmove',
+      expect.any(Function),
+      expect.objectContaining({passive: false})
+    );
+
+    unbindThird();
+    manager.destroy();
+  });
 
   it('records pointer moves received while the drag operation is initializing', async () => {
     const {manager, element, rendering, unbind} = setup(() => []);

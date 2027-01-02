@@ -1,7 +1,7 @@
 {
   "name": "@dnd-kit/collision",
   "type": "module",
-  "version": "0.5.3",
+  "version": "0.5.4",
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -21,15 +21,17 @@
   "scripts": {
     "build": "tsup src/index.ts --format esm,cjs --dts --external react",
     "dev": "tsup src/index.ts --format esm,cjs --watch --dts --external react",
+    "test": "bun test",
     "lint": "TIMING=1 eslint src/**/*.ts* --fix",
     "clean": "rm -rf .turbo && rm -rf node_modules && rm -rf dist"
   },
   "dependencies": {
-    "@dnd-kit/abstract": "^0.5.3",
-    "@dnd-kit/geometry": "^0.5.3",
+    "@dnd-kit/abstract": "^0.5.4",
+    "@dnd-kit/geometry": "^0.5.4",
     "tslib": "^2.6.2"
   },
   "devDependencies": {
+    "@dnd-kit/state": "^0.5.4",
     "@types/react": "^18.0.9",
     "@types/react-dom": "^18.0.4",
     "eslint": "^8.38.0",

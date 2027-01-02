@@ -7,19 +7,20 @@ import {
 } from '@dnd-kit/dom/utilities';
 import {Rectangle, type Coordinates} from '@dnd-kit/geometry';
 
+import {moveElement} from '../../../utilities/element/moveElement.ts';
 import {CSS_PREFIX, IGNORED_ATTRIBUTES, IGNORED_STYLES} from './constants.ts';
 import {isTableRow} from './utilities.ts';
 
 export function createElementMutationObserver(
   element: Element,
   placeholder: Element,
-  clone: boolean
+  updateChildren?: () => void
 ): MutationObserver {
   const observer = new MutationObserver((mutations) => {
     let hasChildrenMutations = false;
 
     for (const mutation of mutations) {
-      if (mutation.target !== element) {
+      if (mutation.target !== element || mutation.type === 'childList') {
         hasChildrenMutations = true;
         continue;
       }
@@ -52,10 +53,7 @@ export function createElementMutationObserver(
           }
 
           for (const key of Array.from(styles)) {
-            if (
-              IGNORED_STYLES.includes(key) ||
-              key.startsWith(CSS_PREFIX)
-            ) {
+            if (IGNORED_STYLES.includes(key) || key.startsWith(CSS_PREFIX)) {
               continue;
             }
 
@@ -71,13 +69,12 @@ export function createElementMutationObserver(
       }
     }
 
-    if (hasChildrenMutations && clone) {
-      placeholder.replaceChildren(...element.cloneNode(true).childNodes);
-    }
+    if (hasChildrenMutations) updateChildren?.();
   });
 
   observer.observe(element, {
     attributes: true,
+    characterData: true,
     subtree: true,
     childList: true,
   });
@@ -87,7 +84,7 @@ export function createElementMutationObserver(
 
 export function createDocumentMutationObserver(
   element: Element,
-  placeholder: Element,
+  placeholder: Element | null,
   feedbackElement: Element
 ): MutationObserver {
   const observer = new MutationObserver((entries) => {
@@ -97,18 +94,21 @@ export function createDocumentMutationObserver(
       for (const node of Array.from(entry.addedNodes)) {
         if (
           node.contains(element) &&
-          element.nextElementSibling !== placeholder
+          (!placeholder || element.nextElementSibling !== placeholder)
         ) {
-          element.insertAdjacentElement('afterend', placeholder);
+          if (placeholder) {
+            moveElement(placeholder, 'after', element);
+          }
           showPopover(feedbackElement);
           return;
         }
 
         if (
+          placeholder &&
           node.contains(placeholder) &&
           placeholder.previousElementSibling !== element
         ) {
-          placeholder.insertAdjacentElement('beforebegin', element);
+          moveElement(element, 'before', placeholder);
           showPopover(feedbackElement);
           return;
         }
@@ -120,11 +120,12 @@ export function createDocumentMutationObserver(
     // The addedNodes won't contain the element or placeholder, but
     // they may no longer be adjacent.
     if (
+      placeholder &&
       element.isConnected &&
       placeholder.isConnected &&
       element.nextElementSibling !== placeholder
     ) {
-      element.insertAdjacentElement('afterend', placeholder);
+      moveElement(placeholder, 'after', element);
       showPopover(feedbackElement);
     }
   });
@@ -158,7 +159,9 @@ export interface ResizeObserverContext {
   setSavedCellWidths: (widths: string[]) => void;
 }
 
-export function createResizeObserver(ctx: ResizeObserverContext): ResizeObserver {
+export function createResizeObserver(
+  ctx: ResizeObserverContext
+): ResizeObserver {
   return new ResizeObserver(() => {
     const placeholderShape = new DOMRectangle(ctx.placeholder, {
       frameTransform: ctx.frameTransform,

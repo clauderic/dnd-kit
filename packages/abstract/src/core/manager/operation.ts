@@ -209,6 +209,7 @@ export class DragOperation<T extends Draggable, U extends Droppable>
   public reset() {
     batch(() => {
       this.status.set(StatusValue.Idle);
+      this.#previousSource = undefined;
       this.sourceIdentifier = null;
       this.targetIdentifier = null;
       this.#shape.reset();

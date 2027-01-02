@@ -1,0 +1,201 @@
+name: Publish Storybooks
+
+on:
+  workflow_run:
+    workflows: [Chromatic]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  resolve:
+    if: >-
+      github.repository == 'clauderic/dnd-kit' &&
+      github.event.workflow_run.path == '.github/workflows/chromatic.yml' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      (github.event.workflow_run.event == 'pull_request' ||
+        (github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main'))
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    outputs:
+      prs: ${{ steps.lookup.outputs.result }}
+    steps:
+      # Fork runs often have an empty workflow_run.pull_requests array. Never
+      # trust a PR number supplied by the build or its artifacts.
+      - name: Find open PRs for this commit
+        if: github.event.workflow_run.event == 'pull_request'
+        id: lookup
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        with:
+          result-encoding: string
+          script: |
+            const run = context.payload.workflow_run;
+            if (!run.head_repository) return '';
+            const pulls = await github.paginate(github.rest.pulls.list, {
+              ...context.repo,
+              state: 'open',
+              head: `${run.head_repository.owner.login}:${run.head_branch}`,
+              per_page: 100,
+            });
+            // The same head can target multiple bases. If GitHub supplies no
+            // PR numbers, the head build is valid for every exact match.
+            const targets = pulls.filter(({head, number}) =>
+              head.repo?.id === run.head_repository.id &&
+              head.ref === run.head_branch && head.sha === run.head_sha &&
+              (!run.pull_requests.length || run.pull_requests.some(pr => pr.number === number))
+            );
+            return targets.length ? JSON.stringify(targets.map(pr => pr.number)) : '';
+
+  publish:
+    needs: resolve
+    if: github.event.workflow_run.event == 'push' || needs.resolve.outputs.prs
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      React: ${{ steps.react.outputs.storybookUrl }}
+      Vanilla: ${{ steps.vanilla.outputs.storybookUrl }}
+      Vue: ${{ steps.vue.outputs.storybookUrl }}
+      Solid: ${{ steps.solid.outputs.storybookUrl }}
+      Svelte: ${{ steps.svelte.outputs.storybookUrl }}
+    steps:
+      # Keep the default branch's files. Chromatic needs the source commit's
+      # history for baselines, but nothing from the PR may run in this job.
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Point Git history at the source commit without checking it out
+        env:
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          git fetch --no-tags origin "$SHA"
+          git update-ref --no-deref HEAD "$SHA"
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: storybooks-${{ github.event.workflow_run.run_attempt }}
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/storybooks
+
+      - name: Check the untrusted static files before upload
+        id: validate
+        run: |
+          python3 - <<'PY'
+          import os
+          from itertools import chain
+          from pathlib import Path
+
+          root = Path(os.environ['RUNNER_TEMP']) / 'storybooks'
+          for path in chain([root], root.rglob('*')):
+              if (path.is_symlink() or not (path.is_dir() or path.is_file())
+                      or '\\' in path.name or not path.name.isprintable()):
+                  raise ValueError('Unsafe Storybook artifact entry')
+          for app in ['stories', 'stories-vanilla', 'stories-vue', 'stories-solid', 'stories-svelte']:
+              for file in ['index.html', 'iframe.html']:
+                  if not (root / app / 'storybook-static' / file).is_file():
+                      raise ValueError(f'Missing {app}/{file}')
+          PY
+
+      # The action reads the branch and SHA from workflow_run, but defaults
+      # the repository to the base repo. Use the source slug for fork reviews.
+      - name: Publish Vanilla
+        id: vanilla
+        if: &publish ${{ !cancelled() && steps.validate.outcome == 'success' }}
+        uses: &chromatic chromaui/action@eea1606238fd97a70b5af723d103953d1f40967b # v15.3.1
+        with:
+          repositorySlug: &source ${{ github.event.workflow_run.head_repository.full_name }}
+          projectToken: ${{ secrets.CHROMATIC_VANILLA_TOKEN }}
+          storybookBuildDir: ${{ runner.temp }}/storybooks/stories-vanilla/storybook-static
+      - name: Publish Vue
+        id: vue
+        if: *publish
+        uses: *chromatic
+        with:
+          repositorySlug: *source
+          projectToken: ${{ secrets.CHROMATIC_VUE_TOKEN }}
+          storybookBuildDir: ${{ runner.temp }}/storybooks/stories-vue/storybook-static
+      - name: Publish Solid
+        id: solid
+        if: *publish
+        uses: *chromatic
+        with:
+          repositorySlug: *source
+          projectToken: ${{ secrets.CHROMATIC_SOLID_TOKEN }}
+          storybookBuildDir: ${{ runner.temp }}/storybooks/stories-solid/storybook-static
+      - name: Publish Svelte
+        id: svelte
+        if: *publish
+        uses: *chromatic
+        with:
+          repositorySlug: *source
+          projectToken: ${{ secrets.CHROMATIC_SVELTE_TOKEN }}
+          storybookBuildDir: ${{ runner.temp }}/storybooks/stories-svelte/storybook-static
+      - name: Publish React
+        id: react
+        if: *publish
+        uses: *chromatic
+        with:
+          repositorySlug: *source
+          projectToken: ${{ secrets.CHROMATIC_TOKEN }}
+          storybookBuildDir: ${{ runner.temp }}/storybooks/stories/storybook-static
+
+  comment:
+    needs: [resolve, publish]
+    if: ${{ !cancelled() && needs.resolve.outputs.prs && needs.publish.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    strategy:
+      matrix:
+        pr: ${{ fromJSON(needs.resolve.outputs.prs) }}
+    concurrency: storybook-comment-${{ matrix.pr }}
+    steps:
+      - name: Create or update the Storybook previews comment
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        env:
+          PR: ${{ matrix.pr }}
+          PREVIEWS: ${{ toJSON(needs.publish.outputs) }}
+        with:
+          script: |
+            const run = context.payload.workflow_run;
+            const issue_number = Number(process.env.PR);
+            const {data: pr} = await github.rest.pulls.get({...context.repo, pull_number: issue_number});
+            if (pr.state !== 'open' || pr.head.sha !== run.head_sha ||
+                pr.head.repo?.id !== run.head_repository.id || pr.head.ref !== run.head_branch) {
+              return;
+            }
+
+            const marker = '<!-- dnd-kit-storybook-previews -->';
+            const previews = JSON.parse(process.env.PREVIEWS);
+            const links = ['React', 'Vanilla', 'Vue', 'Solid', 'Svelte'].map(name => {
+              const url = previews[name];
+              return /^https:\/\/[a-z0-9-]+\.chromatic\.com\/?$/i.test(url)
+                ? `[${name}](${url})`
+                : `${name} unavailable`;
+            });
+            const body = [
+              marker,
+              '### Storybook previews',
+              '',
+              links.join(' · '),
+              '',
+              `Commit ${run.head_sha.slice(0, 7)} · [Build artifacts](${run.html_url}) · ` +
+              `[Publish log](${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId})`,
+            ].join('\n');
+
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              ...context.repo, issue_number, per_page: 100,
+            });
+            const existing = comments.find(comment =>
+              comment.user?.login === 'github-actions[bot]' && comment.body?.startsWith(marker)
+            );
+            if (existing?.body === body) return;
+            if (existing) {
+              await github.rest.issues.updateComment({...context.repo, comment_id: existing.id, body});
+            } else {
+              await github.rest.issues.createComment({...context.repo, issue_number, body});
+            }

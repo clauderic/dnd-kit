@@ -10,7 +10,7 @@ import {
   defaultScreenReaderInstructions,
 } from './defaults.ts';
 import type {Announcements, ScreenReaderInstructions} from './types.ts';
-import {isFocusable, supportsPressedState} from './utilities.ts';
+import {implicitRole, isFocusable, supportsPressedState} from './utilities.ts';
 import {createHiddenText} from './HiddenText.ts';
 import {createLiveRegion} from './LiveRegion.ts';
 
@@ -162,10 +162,7 @@ export class Accessibility extends Plugin<DragDropManager> {
             mutations.add(() => activator.setAttribute('tabindex', '0'));
           }
 
-          if (
-            !activator.hasAttribute('role') &&
-            !(activator.tagName.toLowerCase() === 'button')
-          ) {
+          if (!activator.hasAttribute('role') && !implicitRole(activator)) {
             mutations.add(() =>
               activator.setAttribute('role', defaultAttributes.role)
             );

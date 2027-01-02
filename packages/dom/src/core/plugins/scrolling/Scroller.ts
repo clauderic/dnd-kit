@@ -1,5 +1,5 @@
 import {CorePlugin} from '@dnd-kit/abstract';
-import {computed, deepEqual, reactive} from '@dnd-kit/state';
+import {computed, deepEqual, signal} from '@dnd-kit/state';
 import {
   canScroll,
   detectScrollIntent,
@@ -10,7 +10,6 @@ import {
   scheduler,
   isKeyboardEvent,
   getDocument,
-  getFrameTransform,
   getRoot,
 } from '@dnd-kit/dom/utilities';
 import {Axes, type Axis, type Coordinates} from '@dnd-kit/geometry';
@@ -29,8 +28,15 @@ export class Scroller extends CorePlugin<DragDropManager> {
 
   private scrollIntentTracker: ScrollIntentTracker;
 
-  @reactive
-  public accessor autoScrolling = false;
+  #autoScrolling = signal(false);
+
+  public get autoScrolling() {
+    return this.#autoScrolling.value;
+  }
+
+  public set autoScrolling(value: boolean) {
+    this.#autoScrolling.value = value;
+  }
 
   constructor(manager: DragDropManager) {
     super(manager);
@@ -102,7 +108,7 @@ export class Scroller extends CorePlugin<DragDropManager> {
 
     this.scrollIntentTracker = new ScrollIntentTracker(manager);
 
-    this.destroy = manager.monitor.addEventListener('dragmove', (event) => {
+    const removeMove = manager.monitor.addEventListener('dragmove', (event) => {
       if (
         this.disabled ||
         event.defaultPrevented ||
@@ -115,18 +121,47 @@ export class Scroller extends CorePlugin<DragDropManager> {
       // Prevent the move event if we can scroll to the new coordinates
       if (this.scroll({by: event.by})) {
         event.preventDefault();
+        // A later scroll can coalesce automatic steps, but must not replace
+        // an accepted keyboard command. The fallback scheduler runs inline.
+        const meta = this.#meta;
+        if (meta?.state === 'queued') meta.state = 'accepted';
+        return meta?.completion;
       }
     });
+
+    const reset = () => {
+      this.#meta = undefined;
+      previousElementFromPoint = null;
+      previousScrollableElements = null;
+      this.autoScrolling = false;
+    };
+    const removeEnd = manager.monitor.addEventListener('dragend', reset);
+
+    this.destroy = () => {
+      removeMove();
+      removeEnd();
+      this.scrollIntentTracker.destroy();
+      super.destroy();
+      reset();
+    };
   }
 
-  #meta: {element: Element; by: Coordinates} | undefined;
+  #meta?: {
+    state: 'queued' | 'accepted' | 'applied';
+    element: Element;
+    by: Coordinates;
+    completion?: Promise<void>;
+  };
 
   #scroll = () => {
-    if (!this.#meta) {
+    // A request made during a flush can schedule this callback for the next
+    // frame while the current frame still contains it.
+    if (!this.#meta || this.#meta.state === 'applied') {
       return;
     }
 
     const {element, by} = this.#meta;
+    this.#meta.state = 'applied';
 
     if (by.y) element.scrollTop += by.y;
     if (by.x) element.scrollLeft += by.x;
@@ -136,7 +171,11 @@ export class Scroller extends CorePlugin<DragDropManager> {
     options?: {by: Coordinates},
     scrollOptions?: ScrollOptions
   ): boolean => {
-    if (this.disabled) {
+    if (
+      this.disabled ||
+      this.#meta?.state === 'accepted' ||
+      this.manager.dragOperation.controller?.signal.aborted
+    ) {
       return false;
     }
 
@@ -211,6 +250,7 @@ export class Scroller extends CorePlugin<DragDropManager> {
               }
 
               this.#meta = {
+                state: 'queued',
                 element: scrollableElement,
                 by: {
                   x: scrollLeftBy,
@@ -218,7 +258,7 @@ export class Scroller extends CorePlugin<DragDropManager> {
                 },
               };
 
-              scheduler.schedule(this.#scroll);
+              this.#meta.completion = scheduler.schedule(this.#scroll);
 
               return true;
             }
@@ -231,6 +271,8 @@ export class Scroller extends CorePlugin<DragDropManager> {
     return false;
   };
 }
+
+Object.defineProperty(Scroller.prototype, 'autoScrolling', {enumerable: true});
 
 function getScrollIntent(value: number) {
   if (value > 0) {

@@ -1,5 +1,14 @@
 # @dnd-kit/vue
 
+## 0.5.4
+
+### Patch Changes
+
+- Updated dependencies [[`b40d16e`](https://github.com/clauderic/dnd-kit/commit/b40d16e04fe546f8f57f6f32dc898d9e7a471de1), [`7584056`](https://github.com/clauderic/dnd-kit/commit/7584056c6d7e7bfe54c096e2457ecd27fc2894c1), [`8928388`](https://github.com/clauderic/dnd-kit/commit/89283883d53acea07c0747ddca1f0f59b77690b4), [`e934aea`](https://github.com/clauderic/dnd-kit/commit/e934aea0593ecf0f8add74e87cd7c9aea114c3ff), [`504813a`](https://github.com/clauderic/dnd-kit/commit/504813afdef1c6379d3a0e3f7e7787e6f2330f77), [`f6d4d0d`](https://github.com/clauderic/dnd-kit/commit/f6d4d0d5c912a8312a12f09a8947d33466ca7558)]:
+  - @dnd-kit/dom@0.5.4
+  - @dnd-kit/abstract@0.5.4
+  - @dnd-kit/state@0.5.4
+
 ## 0.5.3
 
 ### Patch Changes

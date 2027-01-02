@@ -20,7 +20,7 @@
     "svelte": "^5.55.7"
   },
   "devDependencies": {
-    "@playwright/test": "^1.64.1",
+    "@playwright/test": "^1.66.0",
     "@storybook/addon-links": "^9.1.21",
     "@storybook/svelte-vite": "9.1.21",
     "@sveltejs/vite-plugin-svelte": "^5.0.0",

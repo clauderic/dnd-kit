@@ -1,6 +1,6 @@
 {
   "name": "@dnd-kit/abstract",
-  "version": "0.5.3",
+  "version": "0.5.4",
   "type": "module",
   "main": "./index.cjs",
   "module": "./index.js",
@@ -41,12 +41,13 @@
     "build:modifiers": "tsup --entry.modifiers src/modifiers/index.ts",
     "dev": "bun build:core --watch & bun build:modifiers --watch",
     "test": "bun test",
+    "test:model": "bunx --package tla-ts@0.0.21 tla -noGenerateSpecTE model/DragLifecycle.tla && bunx --package tla-ts@0.0.21 tla -noGenerateSpecTE model/Movement.tla && bunx --package tla-ts@0.0.21 tla -noGenerateSpecTE model/DropCompletion.tla && bunx --package tla-ts@0.0.21 tla -noGenerateSpecTE model/Placement.tla",
     "lint": "TIMING=1 eslint src/**/*.ts* --fix",
     "clean": "rm -rf .turbo && rm -rf node_modules && rm -rf dist"
   },
   "dependencies": {
-    "@dnd-kit/geometry": "^0.5.3",
-    "@dnd-kit/state": "^0.5.3",
+    "@dnd-kit/geometry": "^0.5.4",
+    "@dnd-kit/state": "^0.5.4",
     "tslib": "^2.6.2"
   },
   "devDependencies": {
