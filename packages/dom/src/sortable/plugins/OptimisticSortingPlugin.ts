@@ -1,9 +1,10 @@
-import {Plugin} from '@dnd-kit/abstract';
-import type {DragDropManager} from '@dnd-kit/dom';
+import {Plugin, type UniqueIdentifier} from '@dnd-kit/abstract';
+import type {DragDropManager, Droppable} from '@dnd-kit/dom';
 import {move} from '@dnd-kit/helpers';
 import {batch} from '@dnd-kit/state';
 
 import {moveElement} from '../../utilities/element/moveElement.ts';
+import {isPointerEvent} from '../../utilities/index.ts';
 import {Sortable, SortableDroppable} from '../sortable.ts';
 import {isSortable} from '../utilities.ts';
 import {
@@ -44,7 +45,96 @@ export class OptimisticSortingPlugin extends Plugin<DragDropManager> {
       return sortableInstances;
     };
 
+    let crossListHover:
+      | {targetId: UniqueIdentifier; below: boolean}
+      | undefined;
+
     const unsubscribe = [
+      manager.monitor.addEventListener('dragstart', () => {
+        crossListHover = undefined;
+      }),
+      manager.monitor.addEventListener('collision', (event, manager) => {
+        const hover = crossListHover;
+        const {collisionObserver, dragOperation} = manager;
+        const {target} = dragOperation;
+
+        if (
+          this.disabled ||
+          !hover ||
+          target?.id !== hover.targetId ||
+          event.collisions[0]?.id !== hover.targetId
+        ) {
+          return;
+        }
+
+        // Wait for the collision listeners before dispatching dragover.
+        queueMicrotask(() => {
+          if (
+            this.disabled ||
+            event.defaultPrevented ||
+            crossListHover !== hover ||
+            dragOperation.target !== target ||
+            collisionObserver.collisions !== event.collisions
+          ) {
+            return;
+          }
+
+          const {source, status, controller} = dragOperation;
+
+          if (
+            !status.dragging ||
+            !controller ||
+            controller.signal.aborted ||
+            !isSortable(source) ||
+            !isSortable(target) ||
+            source.group !== target.sortable.group
+          ) {
+            return;
+          }
+
+          const below = isBelowTarget(dragOperation, target);
+
+          if (below === undefined || below === hover.below) {
+            return;
+          }
+
+          hover.below = below;
+
+          const sourceIsBelow = source.index > target.sortable.index;
+
+          if (below === sourceIsBelow) {
+            return;
+          }
+
+          const group = getSortableInstances().get(source.group);
+
+          if (!group) return;
+
+          const ordered = sort(group);
+          const sourcePosition = ordered.indexOf(source.sortable);
+          const targetPosition = ordered.indexOf(target.sortable);
+
+          if (
+            sourcePosition === -1 ||
+            targetPosition === -1 ||
+            Math.abs(sourcePosition - targetPosition) !== 1
+          ) {
+            return;
+          }
+
+          let defaultPrevented = false;
+          manager.monitor.dispatch('dragover', {
+            operation: dragOperation.snapshot(),
+            cancelable: true,
+            get defaultPrevented() {
+              return defaultPrevented;
+            },
+            preventDefault() {
+              defaultPrevented = true;
+            },
+          });
+        });
+      }),
       manager.monitor.addEventListener('dragover', (event, manager) => {
         if (this.disabled) {
           return;
@@ -54,6 +144,7 @@ export class OptimisticSortingPlugin extends Plugin<DragDropManager> {
         const {source, target} = dragOperation;
 
         if (!isSortable(source) || !isSortable(target)) {
+          crossListHover = undefined;
           return;
         }
 
@@ -61,9 +152,18 @@ export class OptimisticSortingPlugin extends Plugin<DragDropManager> {
           return;
         }
 
+        const sameGroup = source.sortable.group === target.sortable.group;
+
+        if (!sameGroup && isPointerEvent(dragOperation.activatorEvent)) {
+          const below = isBelowTarget(dragOperation, target);
+          crossListHover =
+            below === undefined ? undefined : {targetId: target.id, below};
+        } else if (crossListHover?.targetId !== target.id) {
+          crossListHover = undefined;
+        }
+
         const instances = getSortableInstances();
         const sortableIndices = getSortableIndices(instances);
-        const sameGroup = source.sortable.group === target.sortable.group;
         const sourceInstances = instances.get(source.sortable.group);
         const targetInstances = sameGroup
           ? sourceInstances
@@ -135,6 +235,8 @@ export class OptimisticSortingPlugin extends Plugin<DragDropManager> {
         });
       }),
       manager.monitor.addEventListener('dragend', (event, manager) => {
+        crossListHover = undefined;
+
         if (!event.canceled) {
           return;
         }
@@ -219,11 +321,23 @@ export class OptimisticSortingPlugin extends Plugin<DragDropManager> {
 
     this.destroy = () => {
       destroyed = true;
+      crossListHover = undefined;
+
       for (const unsubscribeListener of unsubscribe) {
         unsubscribeListener();
       }
       tasks.destroy();
     };
+  }
+}
+
+function isBelowTarget(
+  {shape, position}: DragDropManager['dragOperation'],
+  target: Droppable
+) {
+  if (target.shape) {
+    const center = shape?.current.center ?? position.current;
+    return Math.round(center.y) > Math.round(target.shape.center.y);
   }
 }
 
